@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:PiliPlus/common/skeleton/msg_feed_top.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
@@ -17,7 +15,6 @@ import 'package:PiliPlus/models/common/image_type.dart';
 import 'package:PiliPlus/models/member/info.dart';
 import 'package:PiliPlus/models_new/blacklist/list.dart';
 import 'package:PiliPlus/pages/blacklist/controller.dart';
-import 'package:PiliPlus/services/local_blacklist_cleanup_service.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -52,11 +49,6 @@ class _BlackListPageState extends State<BlackListPage>
 
   /// 缓存 UID 名片请求，避免列表滚动时重复访问成员接口。
   final Map<int, Future<MemberInfoModel?>> _memberInfoRequests = {};
-
-  /// 手动清理的运行状态与已检查数量，用于绘制百分比进度。
-  bool _isCleaningBlacklist = false;
-  int _cleanupChecked = 0;
-  int _cleanupTotal = 0;
 
   @override
   void initState() {
@@ -277,26 +269,6 @@ class _BlackListPageState extends State<BlackListPage>
     setState(() {});
   }
 
-  /// 展示已检查 UID 数量与百分比，不阻塞页面交互。
-  Widget _buildCleanupProgress() {
-    final progress = _cleanupTotal == 0
-        ? 1.0
-        : (_cleanupChecked / _cleanupTotal).clamp(0.0, 1.0).toDouble();
-    final percent = (progress * 100).floor();
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Column(
-        crossAxisAlignment: .stretch,
-        children: [
-          LinearProgressIndicator(value: progress),
-          const SizedBox(height: 6),
-          Text('已检查 $_cleanupChecked / $_cleanupTotal（$percent%）'),
-        ],
-      ),
-    );
-  }
-
   Widget _buildMemberAvatar(String? face) {
     return NetworkImgLayer(
       width: 45,
@@ -408,34 +380,12 @@ class _BlackListPageState extends State<BlackListPage>
                 final hashAddedAt = Pref.localDanmakuMidHashAddedAt;
                 return SliverMainAxisGroup(
                   slivers: [
-                    SliverToBoxAdapter(
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                        ),
-                        leading: const Icon(Icons.person_search_outlined),
-                        title: const Text('手动检查并清理已注销用户'),
-                        subtitle: const Text(
-                          '仅检查 B 站返回 -404 的账号；启动时不会自动执行',
-                        ),
-                        onTap: _isCleaningBlacklist
-                            ? null
-                            : () => unawaited(_cleanDeletedBlacklist()),
-                      ),
-                    ),
                     SliverList.builder(
-                      itemCount:
-                          _blackListController.localBlackMids.length +
-                          (_isCleaningBlacklist ? 1 : 0),
+                      itemCount: _blackListController.localBlackMids.length,
                       itemBuilder: (context, index) {
-                        if (_isCleaningBlacklist && index == 0) {
-                          return _buildCleanupProgress();
-                        }
-                        final itemIndex =
-                            index - (_isCleaningBlacklist ? 1 : 0);
                         final mids = _blackListController.localBlackMids;
                         // 按插入顺序保存的数据倒序展示，让最新屏蔽项排在最前。
-                        final mid = mids[mids.length - itemIndex - 1];
+                        final mid = mids[mids.length - index - 1];
                         return _buildLocalBlacklistItem(
                           mid,
                           localAddedAt[mid.toString()],
@@ -522,51 +472,6 @@ class _BlackListPageState extends State<BlackListPage>
         ],
       ),
     );
-  }
-
-  /// 手动顺序检查本地 UID，并显示服务端查询进度。
-  Future<void> _cleanDeletedBlacklist() async {
-    if (_isCleaningBlacklist) return;
-
-    setState(() {
-      _isCleaningBlacklist = true;
-      _cleanupChecked = 0;
-      _cleanupTotal = _blackListController.localBlackMids.length;
-    });
-
-    try {
-      final removedCount =
-          await LocalBlacklistCleanupService.cleanDeletedLocalMids(
-            onProgress: (checked, total) {
-              if (!mounted) return;
-
-              final oldPercent = _cleanupTotal == 0
-                  ? 100
-                  : _cleanupChecked * 100 ~/ _cleanupTotal;
-              final newPercent = total == 0 ? 100 : checked * 100 ~/ total;
-              if (oldPercent == newPercent && checked != total) return;
-
-              setState(() {
-                _cleanupChecked = checked;
-                _cleanupTotal = total;
-              });
-            },
-          );
-
-      if (!mounted) return;
-      switch (removedCount) {
-        case null:
-          SmartDialog.showToast('正在检查，请稍后再试');
-        case 0:
-          SmartDialog.showToast('未发现 B 站判定为不存在的账号');
-        case final count:
-          SmartDialog.showToast('已清理 $count 个不存在的账号');
-      }
-    } catch (error) {
-      if (mounted) SmartDialog.showToast('检查异常，部分清理可能已完成：$error');
-    } finally {
-      if (mounted) setState(() => _isCleaningBlacklist = false);
-    }
   }
 
   Widget _buildBody(LoadingState<List<BlackListItem>?> loadingState) {
