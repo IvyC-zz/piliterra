@@ -26,7 +26,9 @@ class SeasonInfoItem extends StatelessWidget {
     required this.progress,
     required this.updateSeasonDm,
     required this.updateSeasonSeg,
+    required this.updateSeasonVolume,
     required this.updateSeasonPlayInfo,
+    required this.updateSeasonSeasonInfo,
   });
 
   final BaseMultiSelectMixin<DownloadSeasonInfo> controller;
@@ -37,7 +39,9 @@ class SeasonInfoItem extends StatelessWidget {
   final ChangeNotifier progress;
   final ValueChanged<DownloadSeasonInfo> updateSeasonDm;
   final ValueChanged<DownloadSeasonInfo> updateSeasonSeg;
+  final ValueChanged<DownloadSeasonInfo> updateSeasonVolume;
   final ValueChanged<DownloadSeasonInfo> updateSeasonPlayInfo;
+  final ValueChanged<DownloadSeasonInfo> updateSeasonSeasonInfo;
 
   @override
   Widget build(BuildContext context) {
@@ -88,6 +92,20 @@ class SeasonInfoItem extends StatelessWidget {
                 DialogOption(
                   onPressed: () {
                     Get.back();
+                    updateSeasonSeasonInfo(season);
+                  },
+                  child: const Text('更新合集信息'),
+                ),
+                DialogOption(
+                  onPressed: () {
+                    Get.back();
+                    updateSeasonVolume(season);
+                  },
+                  child: const Text('更新音量均衡'),
+                ),
+                DialogOption(
+                  onPressed: () {
+                    Get.back();
                     updateSeasonPlayInfo(season);
                   },
                   child: const Text('更新字幕、分段信息'),
@@ -124,15 +142,10 @@ class SeasonInfoItem extends StatelessWidget {
               Stack(
                 clipBehavior: .none,
                 children: [
-                  AspectRatio(
-                    aspectRatio: Style.aspectRatio,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) => NetworkImgLayer(
-                        src: seasonInfo.cover,
-                        width: constraints.maxWidth,
-                        height: constraints.maxHeight,
-                      ),
-                    ),
+                  NetworkImgLayer(
+                    width: 160,
+                    height: 100,
+                    src: seasonInfo.cover,
                   ),
                   const PBadge(text: '合集', top: 6.0, right: 6.0),
                   PBadge(

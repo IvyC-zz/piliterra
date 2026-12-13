@@ -1,4 +1,3 @@
-import 'dart:async' show unawaited;
 import 'dart:io';
 
 import 'package:PiliPlus/build_config.dart';
@@ -23,6 +22,7 @@ import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/extension/core_palettes_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/font_utils.dart';
+import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/ios/pip_helper.dart';
 import 'package:PiliPlus/utils/json_file_handler.dart';
 import 'package:PiliPlus/utils/max_screen_size.dart';
@@ -45,7 +45,6 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:nativeapi/nativeapi.dart' as nativeapi show Size, Rectangle;
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
@@ -54,17 +53,6 @@ import 'package:window_manager/window_manager.dart';
 WebViewEnvironment? webViewEnvironment;
 
 EdgeInsets? tmpPadding;
-
-Future<void> _runOptionalStartupTask(
-  String taskName,
-  Future<void> Function() initialize,
-) async {
-  try {
-    await initialize();
-  } catch (error, stackTrace) {
-    debugPrint('Piliterra 启动任务「$taskName」失败：$error\n$stackTrace');
-  }
-}
 
 Future<void> _initDownPath() async {
   if (PlatformUtils.isDesktop) {
@@ -87,89 +75,21 @@ Future<void> _initDownPath() async {
       downloadPath = defDownloadPath;
     }
   } else if (Platform.isAndroid) {
-    try {
-      final externalStorageDirPath =
-          (await getExternalStorageDirectory())?.path;
-      downloadPath = externalStorageDirPath != null
-          ? path.join(externalStorageDirPath, PathUtils.downloadDir)
-          : defDownloadPath;
-    } catch (error, stackTrace) {
-      downloadPath = defDownloadPath;
-      debugPrint('Piliterra 下载目录初始化失败，已使用默认目录：$error\n$stackTrace');
-    }
+    final externalStorageDirPath = (await getExternalStorageDirectory())?.path;
+    downloadPath = externalStorageDirPath != null
+        ? path.join(externalStorageDirPath, PathUtils.downloadDir)
+        : defDownloadPath;
   } else {
     downloadPath = defDownloadPath;
   }
 }
 
 Future<void> _initTmpPath() async {
-  try {
-    tmpDirPath = (await getTemporaryDirectory()).path;
-  } catch (error, stackTrace) {
-    tmpDirPath = Directory.systemTemp.path;
-    debugPrint('Piliterra 临时目录初始化失败，已使用系统临时目录：$error\n$stackTrace');
-  }
+  tmpDirPath = (await getTemporaryDirectory()).path;
 }
 
 Future<void> _initAppPath() async {
   appSupportDirPath = (await getApplicationSupportDirectory()).path;
-}
-
-/// 首帧显示后再初始化可选的平台服务，避免插件延迟阻塞应用启动。
-Future<void> _initializeOptionalPlatformFeatures() async {
-  final tasks = <Future<void>>[];
-
-  if (PlatformUtils.isMobile) {
-    if (Platform.isAndroid) {
-      tasks.add(
-        _runOptionalStartupTask('屏幕尺寸', () async {
-          MaxScreenSize.init();
-        }),
-      );
-    }
-    tasks
-      ..add(
-        _runOptionalStartupTask('屏幕方向', () async {
-          if (Pref.horizontalScreen) {
-            await fullMode();
-          } else {
-            await portraitUpMode();
-          }
-        }),
-      )
-      ..add(_runOptionalStartupTask('后台音频服务', setupServiceLocator));
-    if (Platform.isIOS) {
-      tasks.add(_runOptionalStartupTask('画中画服务', IOSPipHelper.init));
-    }
-  } else if (Platform.isWindows) {
-    tasks.add(
-      _runOptionalStartupTask('WebView 环境', () async {
-        if (await WebViewEnvironment.getAvailableVersion() == null) return;
-        webViewEnvironment = await WebViewEnvironment.create(
-          settings: WebViewEnvironmentSettings(
-            userDataFolder: path.join(
-              appSupportDirPath,
-              'flutter_inappwebview',
-            ),
-          ),
-        );
-      }),
-    );
-  } else if (Platform.isMacOS || Platform.isLinux) {
-    tasks.add(_runOptionalStartupTask('后台音频服务', setupServiceLocator));
-  }
-
-  if (PlatformUtils.isMobile && Pref.dynamicColor) {
-    tasks.add(
-      _runOptionalStartupTask('动态取色', () async {
-        if (await MyApp.initPlatformState() && Get.key.currentState != null) {
-          Get.forceAppUpdate();
-        }
-      }),
-    );
-  }
-
-  await Future.wait(tasks);
 }
 
 void main() async {
@@ -187,13 +107,32 @@ void main() async {
   await Future.wait([
     _initDownPath(),
     _initTmpPath(),
-    _runOptionalStartupTask('缓存管理器', CacheManager.ensureInitialized),
+    CacheManager.ensureInitialized(),
     ?FontUtils.init(),
   ]);
   Get
     ..lazyPut(AccountService.new)
     ..lazyPut(DownloadService.new);
   HttpOverrides.global = _CustomHttpOverrides();
+
+  if (PlatformUtils.isMobile) {
+    if (Platform.isAndroid) MaxScreenSize.init();
+    await Future.wait([
+      if (Pref.horizontalScreen) ?fullMode() else ?portraitUpMode(),
+      setupServiceLocator(),
+      if (Platform.isIOS) IOSPipHelper.init(),
+    ]);
+  } else if (Platform.isWindows) {
+    if (await WebViewEnvironment.getAvailableVersion() != null) {
+      webViewEnvironment = await WebViewEnvironment.create(
+        settings: WebViewEnvironmentSettings(
+          userDataFolder: path.join(appSupportDirPath, 'flutter_inappwebview'),
+        ),
+      );
+    }
+  } else if (Platform.isMacOS || Platform.isLinux) {
+    await setupServiceLocator();
+  }
 
   Request();
   Request.setCookie();
@@ -231,6 +170,10 @@ void main() async {
     }
   }
 
+  if (Pref.dynamicColor) {
+    await MyApp.initPlatformState();
+  }
+
   if (Pref.enableLog) {
     // 异常捕获 logo记录
     final customParameters = {
@@ -254,26 +197,19 @@ void main() async {
     runApp(const MyApp());
   }
 
-  // 平台插件均为可选增强，首帧显示后再初始化，避免失败时停留在黑色启动页。
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    unawaited(_initializeOptionalPlatformFeatures());
-  });
-
   if (PlatformUtils.isDesktop) {
     final window = WindowManager.instance.getCurrent();
     if (window != null) {
       final showTitleBar = Pref.showWindowTitleBar;
       // macOS 隐藏标题栏时改用 contentUnderTitleBar，保持窗口可拖动
       final useContentUnderTitleBar = Platform.isMacOS && !showTitleBar;
-      final (nativeapi.Size minSize, nativeapi.Rectangle bounds) =
-          calcWindowBounds();
       window
         ..titleBarStyle = useContentUnderTitleBar || showTitleBar
             ? .normal
             : .hidden
         ..isWindowControlButtonsVisible = true
-        ..bounds = bounds
-        ..minimumSize = minSize
+        ..bounds = calcWindowBounds()
+        ..minimumSize = DeviceUtils.desktopMinSize
         ..isVisibleInTaskbar = true
         ..title = Constants.appName;
       if (useContentUnderTitleBar) window.setContentUnderTitleBar(true);
@@ -426,7 +362,7 @@ class MyApp extends StatelessWidget {
   /// from [DynamicColorBuilderState.initPlatformState]
   static Future<bool> initPlatformState() async {
     if (_light != null || _dark != null) return true;
-    // 动态取色依赖可选的平台插件，失败时回退默认主题，不影响首帧显示。
+    // Platform messages may fail, so we use a try/catch PlatformException.
     try {
       final colors = await DynamicColorPlugin.channel.invokeMethod(
         DynamicColorPlugin.methodName,
@@ -441,12 +377,9 @@ class MyApp extends StatelessWidget {
         _dark = corePalettes.toColorScheme(brightness: Brightness.dark);
         return true;
       }
-    } catch (error, stackTrace) {
-      // 动态取色属于可选能力，平台插件异常时继续使用默认配色。
+    } on PlatformException {
       if (kDebugMode) {
-        debugPrint(
-          'dynamic_color: Core palette unavailable: $error\n$stackTrace',
-        );
+        debugPrint('dynamic_color: Failed to obtain core palette.');
       }
     }
 
@@ -462,12 +395,9 @@ class MyApp extends StatelessWidget {
         _dark = accentColor.asColorSchemeSeed(variant, .dark);
         return true;
       }
-    } catch (error, stackTrace) {
-      // 缺少取色插件或系统能力时，保留应用默认主题并继续启动。
+    } on PlatformException {
       if (kDebugMode) {
-        debugPrint(
-          'dynamic_color: Accent color unavailable: $error\n$stackTrace',
-        );
+        debugPrint('dynamic_color: Failed to obtain accent color.');
       }
     }
     if (kDebugMode) {

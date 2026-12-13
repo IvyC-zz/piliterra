@@ -1,8 +1,6 @@
-import 'dart:math';
-
-import 'package:PiliPlus/common/widgets/fractionally_sized_box.dart';
 import 'package:PiliPlus/common/widgets/image_viewer/gallery_viewer.dart';
 import 'package:PiliPlus/common/widgets/image_viewer/hero_dialog_route.dart';
+import 'package:PiliPlus/common/widgets/modal_bottom_sheet_layout.dart';
 import 'package:PiliPlus/grpc/im.dart';
 import 'package:PiliPlus/http/dynamics.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -19,11 +17,10 @@ import 'package:PiliPlus/pages/common/publish/publish_route.dart';
 import 'package:PiliPlus/pages/contact/view.dart';
 import 'package:PiliPlus/pages/fav_panel/view.dart';
 import 'package:PiliPlus/pages/share/view.dart';
+import 'package:PiliPlus/pages/video/widgets/video_bottom_sheet_layout.dart';
 import 'package:PiliPlus/utils/android/android_helper.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
-import 'package:PiliPlus/utils/extension/context_ext.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
-import 'package:PiliPlus/utils/extension/size_ext.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/global_data.dart';
@@ -160,15 +157,13 @@ abstract final class PageUtils {
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
-      constraints: BoxConstraints(
-        maxWidth: min(640, context.mediaQueryShortestSide),
-      ),
+      constraints: const BoxConstraints(),
       builder: (BuildContext context) {
         final maxChildSize =
-            PlatformUtils.isMobile && !context.mediaQuerySize.isPortrait
+            PlatformUtils.isMobile && !MediaQuery.isPortraitOf(context)
             ? 1.0
             : 0.7;
-        return DraggableScrollableSheet(
+        final child = DraggableScrollableSheet(
           minChildSize: 0,
           maxChildSize: 1,
           snap: true,
@@ -182,11 +177,12 @@ abstract final class PageUtils {
             );
           },
         );
+        return ModalBottomSheetLayout.width(child: child);
       },
     );
   }
 
-  static void reportVideo(int aid) {
+  static void reportVideo(Object aid) {
     Get.toNamed(
       '/webview',
       parameters: {'url': 'https://www.bilibili.com/appeal/?avid=$aid'},
@@ -462,7 +458,7 @@ abstract final class PageUtils {
   static Future<void>? showVideoBottomSheet(
     BuildContext context, {
     required Widget child,
-    ValueGetter<EdgeInsets>? padding,
+    double padding = 0,
     double maxWidth = 500,
   }) {
     if (!context.mounted) {
@@ -470,24 +466,16 @@ abstract final class PageUtils {
     }
     return Get.key.currentState!.push(
       PublishRoute(
-        pageBuilder: (context, animation, secondaryAnimation) {
-          final isPortrait = context.isPortrait;
-          return SafeArea(
-            child: CustomFractionallySizedBox(
-              maxWidth: maxWidth,
-              widthFactor: isPortrait ? 1.0 : 0.5,
-              heightFactor: isPortrait ? 0.7 : 1.0,
-              alignment: isPortrait ? .bottomCenter : .centerRight,
-              child: Padding(
-                padding: isPortrait ? padding?.call() ?? .zero : .zero,
-                child: child,
-              ),
-            ),
-          );
-        },
+        pageBuilder: (_, _, _) => SafeArea(
+          child: VideoSheetLayout(
+            maxWidth: maxWidth,
+            padding: padding,
+            child: child,
+          ),
+        ),
         transitionDuration: const Duration(milliseconds: 350),
         transitionBuilder: (context, animation, secondaryAnimation, child) {
-          final begin = context.isPortrait
+          final begin = MediaQuery.isPortraitOf(context)
               ? const Offset(0.0, 1.0)
               : const Offset(1.0, 0.0);
           return SlideTransition(

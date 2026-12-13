@@ -4,6 +4,8 @@ import 'package:PiliPlus/common/widgets/appbar/appbar.dart';
 import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:PiliPlus/common/widgets/view_safe_area.dart';
+import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/models_new/download/download_info.dart';
 import 'package:PiliPlus/pages/common/multi_select/base.dart';
@@ -48,10 +50,10 @@ class _DownloadPageState extends State<DownloadPage>
   }
 
   @override
-  Future<void> onUpdate(
+  Future<bool> onUpdate(
     Future<bool> Function(BiliDownloadEntryInfo e) toElement,
   ) async {
-    if (checkUpdateCount(_controller.checkedCount)) return;
+    if (checkUpdateCount(_controller.checkedCount)) return false;
 
     bool dismiss = false;
     SmartDialog.showLoading(
@@ -94,6 +96,8 @@ class _DownloadPageState extends State<DownloadPage>
     }
 
     toastUpdateResult(dismiss, isSuccess);
+
+    return isSuccess;
   }
 
   Future<void> _updateSeasonDm(DownloadSeasonInfo seasonInfo) => _updateSeason(
@@ -104,17 +108,26 @@ class _DownloadPageState extends State<DownloadPage>
   Future<void> _updateSeasonSeg(DownloadSeasonInfo seasonInfo) =>
       _updateSeason(seasonInfo, downloadService.updateSegments);
 
+  Future<void> _updateSeasonVolume(DownloadSeasonInfo seasonInfo) =>
+      _updateSeason(seasonInfo, downloadService.updateVolume);
+
   Future<void> _updateSeasonPlayInfo(DownloadSeasonInfo seasonInfo) =>
       _updateSeason(seasonInfo, downloadService.updatePlayInfo);
 
-  Future<void> _updateSeason(
+  Future<void> _updateSeasonSeasonInfo(DownloadSeasonInfo seasonInfo) =>
+      _updateSeason(
+        seasonInfo,
+        downloadService.updateSeasonInfo,
+      ).then(downloadService.refreshIfUpdated);
+
+  Future<bool> _updateSeason(
     DownloadSeasonInfo seasonInfo,
     Future<bool> Function(BiliDownloadEntryInfo e) toElement,
   ) async {
     if (checkUpdateCount(
       seasonInfo.pages.fold(0, (a, b) => a + b.entries.length),
     )) {
-      return;
+      return false;
     }
 
     bool dismiss = false;
@@ -143,11 +156,12 @@ class _DownloadPageState extends State<DownloadPage>
     }
 
     toastUpdateResult(dismiss, isSuccess);
+
+    return isSuccess;
   }
 
   @override
   Widget build(BuildContext context) {
-    final padding = MediaQuery.viewPaddingOf(context);
     return Obx(() {
       final enableMultiSelect = _controller.enableMultiSelect.value;
       return popScope(
@@ -188,8 +202,7 @@ class _DownloadPageState extends State<DownloadPage>
               ],
             ),
           ),
-          body: Padding(
-            padding: EdgeInsets.only(left: padding.left, right: padding.right),
+          body: ViewSafeArea.horizontal(
             child: CustomScrollView(
               slivers: [
                 Obx(() {
@@ -260,7 +273,9 @@ class _DownloadPageState extends State<DownloadPage>
                                 progress: _progress,
                                 updateSeasonDm: _updateSeasonDm,
                                 updateSeasonSeg: _updateSeasonSeg,
+                                updateSeasonVolume: _updateSeasonVolume,
                                 updateSeasonPlayInfo: _updateSeasonPlayInfo,
+                                updateSeasonSeasonInfo: _updateSeasonSeasonInfo,
                               );
                             }
 
@@ -296,7 +311,9 @@ class _DownloadPageState extends State<DownloadPage>
                               progress: _progress,
                               updatePageDm: updatePageDm,
                               updatePageSeg: updatePageSeg,
+                              updatePageVolume: updatePageVolume,
                               updatePagePlayInfo: updatePagePlayInfo,
+                              updatePageSeasonInfo: updatePageSeasonInfo,
                             );
                           },
                           itemCount: _controller.seasons.length,
@@ -309,9 +326,7 @@ class _DownloadPageState extends State<DownloadPage>
                   }
                   return const HttpError();
                 }),
-                SliverToBoxAdapter(
-                  child: SizedBox(height: padding.bottom + 100),
-                ),
+                const ViewSliverSafeArea.bottom(),
               ],
             ),
           ),

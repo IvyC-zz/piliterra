@@ -1,10 +1,12 @@
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
+import 'package:PiliPlus/models/video/play/url.dart' show Volume;
 import 'package:PiliPlus/models_new/download/download_info.dart';
 import 'package:PiliPlus/models_new/sponsor_block/segment_item.dart';
 import 'package:PiliPlus/models_new/video/video_play_info/subtitle.dart';
 import 'package:PiliPlus/models_new/video/video_play_info/view_point.dart';
+import 'package:PiliPlus/pages/audio/view.dart';
 import 'package:PiliPlus/pages/common/multi_select/base.dart'
     show MultiSelectData;
 import 'package:PiliPlus/utils/page_utils.dart';
@@ -53,6 +55,7 @@ class BiliDownloadEntryInfo with MultiSelectData {
   SeasonInfo? seasonInfo;
   List<Subtitle>? subtitles;
   List<ViewPoint>? viewPoints;
+  Volume? volume;
 
   late String pageDirPath;
   late String entryDirPath;
@@ -95,6 +98,36 @@ class BiliDownloadEntryInfo with MultiSelectData {
         entries: [this],
       );
 
+  void _toVideoPage() {
+    if (ep case final ep?) {
+      if (ep.from == VideoType.pugv.name) {
+        PageUtils.viewPugv(
+          seasonId: seasonId,
+          epId: ep.episodeId,
+        );
+      } else {
+        PageUtils.viewPgc(
+          seasonId: seasonId,
+          epId: ep.episodeId,
+        );
+      }
+      return;
+    }
+    PageUtils.toVideoPage(
+      aid: avid,
+      bvid: bvid,
+      cid: cid,
+      epId: ep?.episodeId,
+      title: title,
+      cover: cover,
+      isVertical: pageData?.isVertical ?? false,
+    );
+  }
+
+  void _toAudioPage() {
+    AudioPage.toAudioPage(offline: true, cid: cid);
+  }
+
   Widget moreBtn(ColorScheme colorScheme) => SizedBox(
     width: 29,
     height: 29,
@@ -109,32 +142,13 @@ class BiliDownloadEntryInfo with MultiSelectData {
       itemBuilder: (_) => [
         PopupMenuItem(
           height: 38,
+          onTap: _toAudioPage,
+          child: const Text('听音频', style: TextStyle(fontSize: 13)),
+        ),
+        PopupMenuItem(
+          height: 38,
+          onTap: _toVideoPage,
           child: const Text('查看详情页', style: TextStyle(fontSize: 13)),
-          onTap: () {
-            if (ep case final ep?) {
-              if (ep.from == VideoType.pugv.name) {
-                PageUtils.viewPugv(
-                  seasonId: seasonId,
-                  epId: ep.episodeId,
-                );
-              } else {
-                PageUtils.viewPgc(
-                  seasonId: seasonId,
-                  epId: ep.episodeId,
-                );
-              }
-              return;
-            }
-            PageUtils.toVideoPage(
-              aid: avid,
-              bvid: bvid,
-              cid: cid,
-              epId: ep?.episodeId,
-              title: title,
-              cover: cover,
-              isVertical: pageData?.isVertical ?? false,
-            );
-          },
         ),
         if (PlatformUtils.isDesktop)
           PopupMenuItem(
@@ -194,6 +208,7 @@ class BiliDownloadEntryInfo with MultiSelectData {
     this.seasonInfo,
     this.subtitles,
     this.viewPoints,
+    this.volume,
   });
 
   factory BiliDownloadEntryInfo.fromJson(
@@ -242,6 +257,7 @@ class BiliDownloadEntryInfo with MultiSelectData {
         : null,
     subtitles: LocalSubtitle.fromCache(json['subtitles'], entryDirPath),
     viewPoints: ViewPoint.fromCache(json['view_points']),
+    volume: .fromCache(json['volume']),
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -277,6 +293,7 @@ class BiliDownloadEntryInfo with MultiSelectData {
     'season_info': ?seasonInfo?.toJson(),
     'subtitles': ?subtitles?.map((e) => e.toJson()).toList(),
     'view_points': ?viewPoints?.map((e) => e.toJson()).toList(),
+    'volume': ?volume?.toJson(),
   };
 
   @override
@@ -358,7 +375,7 @@ class PageInfo {
   final String? downloadTitle;
   final String? downloadSubtitle;
 
-  bool get cacheWidth => width <= height;
+  bool get isCacheWidth => width <= height;
 
   bool get isVertical => rotate == 1 ? width > height : height > width;
 
