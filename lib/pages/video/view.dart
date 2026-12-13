@@ -1314,12 +1314,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
               return;
             }
             String text = tabs[value];
-            if (videoDetailController.isFileSource ||
+            if (text.startsWith('评论')) {
+              _videoReplyController.animateToTop();
+            } else if (videoDetailController.isFileSource ||
                 text == '简介' ||
                 text == '相关视频') {
               videoDetailController.introScrollCtr?.animToTop();
-            } else if (text.startsWith('评论')) {
-              _videoReplyController.animateToTop();
             }
           }
 
@@ -1705,7 +1705,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           child: Material(
             type: .transparency,
             child: InkWell(
-              onTap: () => videoDetailController.showMediaListPanel(context),
+              onTap: () => videoDetailController.toggleMediaListPanel(context),
               borderRadius: const .all(.circular(14)),
               child: Container(
                 height: 54,
@@ -1728,7 +1728,21 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                         ),
                       ),
                     ),
-                    const Icon(Icons.keyboard_arrow_up_rounded, size: 26),
+                    Obx(
+                      // 图标直接读取面板状态，并在展开/收缩时平滑旋转。
+                      () => AnimatedRotation(
+                        turns:
+                            videoDetailController.isMediaListPanelExpanded.value
+                            ? 0.5
+                            : 0,
+                        duration: const Duration(milliseconds: 250),
+                        curve: Curves.easeInOut,
+                        child: const Icon(
+                          Icons.keyboard_arrow_up_rounded,
+                          size: 26,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
