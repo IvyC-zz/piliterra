@@ -7,6 +7,7 @@ import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:PiliPlus/features/watchroom/piliplus_adapter.dart';
 import 'package:nativeapi/nativeapi.dart';
 
 class WindowController {
@@ -140,6 +141,7 @@ class WindowController {
   }
 
   Future<void> onClose() async {
+    if (!await WatchroomAdapter.instance.prepareDesktopExit()) return;
     await GStorage.compact();
     await GStorage.close();
     TrayController.instance.dispose();

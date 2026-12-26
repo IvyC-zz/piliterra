@@ -14,6 +14,7 @@ import 'package:PiliPlus/http/black.dart';
 import 'package:PiliPlus/http/live.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/video.dart';
+import 'package:PiliPlus/models/common/audio_normalization.dart';
 import 'package:PiliPlus/models/common/super_resolution_type.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models/common/video/cdn_type.dart';
@@ -63,6 +64,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
+import 'package:PiliPlus/features/watchroom/piliplus_adapter.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:material_ui/material_ui.dart' hide showBottomSheet;
 import 'package:media_kit/media_kit.dart' show NativePlayer;
@@ -398,10 +400,33 @@ class HeaderControlState extends State<HeaderControl>
                         onTap: () => showPlayerVolumeDialog(
                           context,
                           () => (context as Element).markNeedsBuild(),
-                          onChanged: player.setVolume,
+                          onChanged: (v) => plPlayerController.setVolumeCapped(
+                            player,
+                            v / 100,
+                            reapplyFilters:
+                                plPlayerController.applyAudioNormalization,
+                          ),
                         ),
                       ),
                     ),
+                if (AudioNormalization.isPlatformSupported &&
+                    plPlayerController.videoPlayerController != null)
+                  Obx(() {
+                    final summary = plPlayerController.loudnessActiveSummary;
+                    return ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.graphic_eq, size: 20),
+                      title: const Text('音量均衡', style: titleStyle),
+                      subtitle: Text(
+                        summary.shortStatusText,
+                        style: subTitleStyle,
+                      ),
+                      onTap: () {
+                        Get.back();
+                        showLoudnessBalanceSheet();
+                      },
+                    );
+                  }),
                 if (!isFileSource)
                   ListTile(
                     dense: true,
@@ -504,6 +529,16 @@ class HeaderControlState extends State<HeaderControl>
                             selectStatus: plPlayerController
                                 .continuePlayInBackground
                                 .value,
+                          ),
+                        ),
+                      if (AudioNormalization.isPlatformSupported)
+                        Obx(
+                          () => ActionRowLineItem(
+                            iconData: Icons.graphic_eq,
+                            onTap: plPlayerController.toggleLoudnessBalance,
+                            text: " 音量均衡 ",
+                            selectStatus:
+                                plPlayerController.enableAudioNormalization,
                           ),
                         ),
                     ],
@@ -673,6 +708,7 @@ class HeaderControlState extends State<HeaderControl>
     required NativePlayer player,
   }) {
     final hwdec = player.getProperty('hwdec-current');
+    final af = player.getProperty('af');
     final volume = player.getProperty('volume');
     showDialog(
       context: context,
@@ -742,6 +778,12 @@ class HeaderControlState extends State<HeaderControl>
                       title: const Text("Volume"),
                       subtitle: Text(volume),
                       onTap: () => Utils.copyText('Volume\n$volume'),
+                    ),
+                    ListTile(
+                      dense: true,
+                      title: const Text("AF"),
+                      subtitle: Text(af.isEmpty ? 'none' : af),
+                      onTap: () => Utils.copyText('AF\n$af'),
                     ),
                     ListTile(
                       dense: true,
@@ -1587,6 +1629,15 @@ class HeaderControlState extends State<HeaderControl>
     return Row(
       mainAxisSize: .min,
       children: [
+        if (!isFileSource && !videoDetailCtr.isUgc)
+          WatchroomAdapter.instance.playerButton(
+            context,
+            identity: widget.heroTag,
+            episodeId: videoDetailCtr.epId,
+            seasonId: videoDetailCtr.seasonId,
+            supported: videoDetailCtr.pgcIntroCtr.pgcItem.supportsWatchroom,
+            title: videoDetailCtr.pgcIntroCtr.pgcItem.title ?? '当前剧集',
+          ),
         ...timeBatteryWidgets,
         if (PlatformUtils.isDesktop)
           Obx(() {
@@ -1768,6 +1819,27 @@ class HeaderControlState extends State<HeaderControl>
               ),
             ),
           ),
+        if (AudioNormalization.isPlatformSupported)
+          Obx(() {
+            if (!plPlayerController.showPlayerLoudnessBtn.value) {
+              return const SizedBox.shrink();
+            }
+            final enabled = plPlayerController.enableAudioNormalization;
+            return SizedBox(
+              width: btnWidth,
+              height: btnHeight,
+              child: IconButton(
+                tooltip: '音量均衡',
+                style: btnStyle,
+                onPressed: showLoudnessBalanceSheet,
+                icon: Icon(
+                  Icons.graphic_eq,
+                  size: 19,
+                  color: enabled ? Colors.white : Colors.white54,
+                ),
+              ),
+            );
+          }),
         SizedBox(
           width: btnWidth,
           height: btnHeight,

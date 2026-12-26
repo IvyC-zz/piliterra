@@ -1,5 +1,7 @@
 import 'dart:async' show Timer, StreamSubscription;
 
+import 'package:PiliPlus/models/common/audio_normalization.dart';
+import 'package:PiliPlus/models/video/play/url.dart' show Volume;
 import 'package:PiliPlus/pages/sponsor_block/block_mixin.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
@@ -20,7 +22,30 @@ import 'package:get/get.dart';
 import 'package:media_kit/media_kit.dart';
 
 mixin BaseAudioController<T>
-    on GetxController, TickerProvider, BlockConfigMixin, BlockMixin {
+    on
+        GetxController,
+        TickerProvider,
+        BlockConfigMixin,
+        BlockMixin,
+        AudioNormalizationMixin {
+  static final _active = <BaseAudioController>{};
+  static void syncAllAudioNormalization() {
+    for (final controller in _active) {
+      controller.applyAudioNormalization();
+    }
+  }
+
+  Volume? _currentVolume;
+  void applyAudioNormalization() => applyCombinedAudioFilters(
+    player,
+    config: Pref.audioNormalization,
+    targetLufs: Pref.loudnessTarget,
+    strength: Pref.loudnessStrength,
+    volume: _currentVolume,
+    fallbackConfig: Pref.fallbackNormalization,
+  );
+  Future<void>? applyVolumeCapped(double factor) =>
+      setVolumeCapped(player, factor, reapplyFilters: applyAudioNormalization);
   bool hasInit = false;
   @override
   Player? player;
@@ -50,6 +75,7 @@ mixin BaseAudioController<T>
   @override
   void onInit() {
     super.onInit();
+    _active.add(this);
     final args = Get.arguments;
     start = args['start'];
     if (args['heroTag'] case String heroTag) {
@@ -102,14 +128,20 @@ mixin BaseAudioController<T>
       _lastVolume = null;
     }
     desktopVolume.value = volume;
-    player?.setVolume(volume * 100);
+    applyVolumeCapped(volume);
   }
 
   void syncVolume([_]) {
     final volume = desktopVolume.value;
-    PlPlayerController.instance
-      ?..volume.value = volume
-      ..videoPlayerController?.setVolume(volume * 100);
+    final video = PlPlayerController.instance;
+    if (video != null) {
+      video.volume.value = volume;
+      video.setVolumeCapped(
+        video.videoPlayerController,
+        volume,
+        reapplyFilters: video.applyAudioNormalization,
+      );
+    }
     GStorage.setting.put(SettingBoxKey.desktopVolume, volume.toPrecision(3));
   }
 
@@ -174,11 +206,17 @@ mixin BaseAudioController<T>
     );
   }
 
-  Future<void> onOpenMedia(String url, {bool grpc = true}) async {
+  Future<void> onOpenMedia(
+    String url, {
+    bool grpc = true,
+    Volume? volume,
+  }) async {
+    _currentVolume = volume;
     await _initPlayerIfNeeded();
     if (player == null) return;
     _setMediaHeaderIfNeeded(grpc);
     await player!.open(Media(url, start: start), play: false);
+    applyAudioNormalization();
     await onPlay();
     start = null;
   }
@@ -200,12 +238,8 @@ mixin BaseAudioController<T>
     assert(player == null, subscriptions = null);
     player = await Player.create(
       configuration: PlayerConfiguration(
-        options: {
-          'volume': PlatformUtils.isDesktop
-              ? (desktopVolume.value * 100).toString()
-              : Pref.playerVolume.toString(),
-          ...Pref.initBuffer(),
-        },
+        logLevel: .error,
+        options: Pref.initBuffer(),
       ),
     );
     if (isClosed) {
@@ -213,6 +247,10 @@ mixin BaseAudioController<T>
       player = null;
       return;
     }
+    await applyVolumeCapped(
+      PlatformUtils.isDesktop ? desktopVolume.value : Pref.playerVolume / 100,
+    );
+    if (isClosed || player == null) return;
     final stream = player!.stream;
     subscriptions = [
       stream.position.listen((position) {
@@ -304,6 +342,7 @@ mixin BaseAudioController<T>
 
   @override
   void onClose() {
+    _active.remove(this);
     stopStatusTimer();
     shutdownTimerService
       ..onPause = null

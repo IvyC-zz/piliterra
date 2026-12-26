@@ -21,10 +21,10 @@ abstract final class Constants {
 
   // app
   static const String userAgentApp =
-      'Mozilla/5.0 BiliDroid/8.43.0 (bbcallen@gmail.com) os/android model/android mobi_app/android build/8430300 channel/master innerVer/8430300 osVer/15 network/2';
+      'Mozilla/5.0 BiliDroid/9.19.0 (bbcallen@gmail.com) os/android model/android mobi_app/android build/9190400 channel/bili innerVer/9190410 osVer/15 network/1';
 
   static const String statisticsApp =
-      '{"appId":1,"platform":3,"version":"8.43.0","abtest":""}';
+      '{"appId":1,"platform":3,"version":"9.19.0","abtest":""}';
 
   static const baseHeaders = {
     // 'referer': HttpString.baseUrl,
