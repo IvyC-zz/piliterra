@@ -16,6 +16,8 @@ import 'package:PiliPlus/models/common/video/video_type.dart';
 import 'package:PiliPlus/models/user/danmaku_rule.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/models_new/video/video_shot/data.dart';
+import 'package:PiliPlus/pages/audio/base_controller.dart'
+    show BaseAudioController;
 import 'package:PiliPlus/pages/danmaku/danmaku_model.dart';
 import 'package:PiliPlus/pages/sponsor_block/block_mixin.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
@@ -61,6 +63,7 @@ import 'package:flutter/services.dart'
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_volume_controller/flutter_volume_controller.dart';
 import 'package:get/get.dart';
+import 'package:PiliPlus/features/watchroom/piliplus_adapter.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
@@ -695,6 +698,183 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       .._playerCount += 1;
   }
 
+  static const Duration _loudnessSaveDelay = Duration(milliseconds: 250);
+  late final RxString audioNormalizationMode = Pref.audioNormalization.obs;
+  late final RxInt loudnessTarget = Pref.loudnessTarget.obs;
+  late final RxInt loudnessStrength = Pref.loudnessStrength.obs;
+  late final RxBool showPlayerLoudnessBtn = Pref.showPlayerLoudnessBtn.obs;
+  final Rxn<Volume> currentVolume = Rxn<Volume>();
+  Timer? _loudnessSaveTimer;
+
+  bool get enableAudioNormalization =>
+      AudioNormalization.isPlatformSupported &&
+      AudioNormalization.isEnabledConfig(audioNormalizationMode.value);
+
+  LoudnessActiveSummary get loudnessActiveSummary =>
+      AudioNormalization.describeActiveState(
+        config: audioNormalizationMode.value,
+        targetLufs: loudnessTarget.value,
+        strength: loudnessStrength.value,
+        volume: currentVolume.value,
+        fallbackConfig: Pref.fallbackNormalization,
+        isLive: isLive,
+      );
+
+  /// 实时下发 mpv 音频滤镜（支持普通播放、后台播放、听视频、后台自动纯音频、画中画、缓存视频与直播）
+  void applyAudioNormalization([Player? target]) {
+    final player = target ?? _videoPlayerController;
+    if (player == null) return;
+    applyCombinedAudioFilters(
+      player,
+      config: audioNormalizationMode.value,
+      targetLufs: loudnessTarget.value,
+      strength: loudnessStrength.value,
+      volume: currentVolume.value,
+      fallbackConfig: Pref.fallbackNormalization,
+      isLive: isLive,
+    );
+  }
+
+  void toggleLoudnessBalance([bool? enable]) {
+    final nextEnabled = enable ?? !enableAudioNormalization;
+    if (nextEnabled) {
+      final mode = Pref.lastEnabledAudioNormalization;
+      audioNormalizationMode.value = mode;
+      setting.putAllNE({
+        SettingBoxKey.audioNormalization: mode,
+        SettingBoxKey.lastEnabledAudioNormalization: mode,
+      });
+    } else {
+      if (enableAudioNormalization) {
+        setting.put(
+          SettingBoxKey.lastEnabledAudioNormalization,
+          audioNormalizationMode.value,
+        );
+      }
+      audioNormalizationMode.value = AudioNormalization.disableCode;
+      setting.put(
+        SettingBoxKey.audioNormalization,
+        AudioNormalization.disableCode,
+      );
+    }
+    applyAudioNormalization();
+    BaseAudioController.syncAllAudioNormalization();
+  }
+
+  void setAudioNormalizationMode(String mode) {
+    final normalized = mode.trim().isEmpty
+        ? AudioNormalization.disableCode
+        : mode.trim();
+    audioNormalizationMode.value = normalized;
+    setting.putAllNE({
+      SettingBoxKey.audioNormalization: normalized,
+      if (AudioNormalization.isEnabledConfig(normalized))
+        SettingBoxKey.lastEnabledAudioNormalization: normalized,
+    });
+    applyAudioNormalization();
+    BaseAudioController.syncAllAudioNormalization();
+  }
+
+  void setLoudnessTarget(num value, {bool persist = true}) {
+    final clamped = value
+        .round()
+        .clamp(
+          AudioNormalization.minTargetLufs,
+          AudioNormalization.maxTargetLufs,
+        )
+        .toInt();
+    loudnessTarget.value = clamped;
+    if (!enableAudioNormalization) {
+      audioNormalizationMode.value = AudioNormalization.bewlyCode;
+      setting.putAllNE({
+        SettingBoxKey.audioNormalization: AudioNormalization.bewlyCode,
+        SettingBoxKey.lastEnabledAudioNormalization:
+            AudioNormalization.bewlyCode,
+      });
+    }
+    applyAudioNormalization();
+    if (persist) {
+      _scheduleLoudnessSettingsSave();
+    }
+  }
+
+  void setLoudnessStrength(num value, {bool persist = true}) {
+    final clamped = value
+        .round()
+        .clamp(
+          AudioNormalization.minStrength,
+          AudioNormalization.maxStrength,
+        )
+        .toInt();
+    loudnessStrength.value = clamped;
+    if (!enableAudioNormalization) {
+      audioNormalizationMode.value = AudioNormalization.bewlyCode;
+      setting.putAllNE({
+        SettingBoxKey.audioNormalization: AudioNormalization.bewlyCode,
+        SettingBoxKey.lastEnabledAudioNormalization:
+            AudioNormalization.bewlyCode,
+      });
+    }
+    applyAudioNormalization();
+    if (persist) {
+      _scheduleLoudnessSettingsSave();
+    }
+  }
+
+  void resetLoudnessTarget() =>
+      setLoudnessTarget(AudioNormalization.defaultTargetLufs);
+
+  void resetLoudnessStrength() =>
+      setLoudnessStrength(AudioNormalization.defaultStrength);
+
+  void resetLoudnessSettings() {
+    audioNormalizationMode.value = AudioNormalization.bewlyCode;
+    loudnessTarget.value = AudioNormalization.defaultTargetLufs;
+    loudnessStrength.value = AudioNormalization.defaultStrength;
+    showPlayerLoudnessBtn.value = false;
+    persistLoudnessSettings();
+    applyAudioNormalization();
+    BaseAudioController.syncAllAudioNormalization();
+  }
+
+  void setShowPlayerLoudnessBtn(bool show) {
+    showPlayerLoudnessBtn.value = show;
+    setting.put(SettingBoxKey.showPlayerLoudnessBtn, show);
+  }
+
+  void syncAudioNormalizationFromPref() {
+    audioNormalizationMode.value = Pref.audioNormalization;
+    loudnessTarget.value = Pref.loudnessTarget;
+    loudnessStrength.value = Pref.loudnessStrength;
+    showPlayerLoudnessBtn.value = Pref.showPlayerLoudnessBtn;
+    applyAudioNormalization();
+  }
+
+  void _scheduleLoudnessSettingsSave() {
+    _loudnessSaveTimer?.cancel();
+    _loudnessSaveTimer = Timer(
+      _loudnessSaveDelay,
+      () {
+        persistLoudnessSettings();
+        BaseAudioController.syncAllAudioNormalization();
+      },
+    );
+  }
+
+  void persistLoudnessSettings() {
+    _loudnessSaveTimer?.cancel();
+    _loudnessSaveTimer = null;
+    setting.putAllNE({
+      SettingBoxKey.audioNormalization: audioNormalizationMode.value,
+      if (enableAudioNormalization)
+        SettingBoxKey.lastEnabledAudioNormalization:
+            audioNormalizationMode.value,
+      SettingBoxKey.loudnessTarget: loudnessTarget.value,
+      SettingBoxKey.loudnessStrength: loudnessStrength.value,
+      SettingBoxKey.showPlayerLoudnessBtn: showPlayerLoudnessBtn.value,
+    });
+  }
+
   bool _processing = false;
   bool get processing => _processing;
 
@@ -866,6 +1046,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     await setVolumeCapped(
       player,
       PlatformUtils.isMobile ? Pref.playerVolume / 100 : volume.value,
+      reapplyFilters: () => applyAudioNormalization(player),
     );
 
     assert(_videoController == null);
@@ -901,6 +1082,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     Volume? volume,
     int? rotate,
   ) async {
+    currentVolume.value = volume;
     isBuffering.value = false;
     _heartDuration = 0;
     danmakuController?.clear();
@@ -947,7 +1129,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             // '!delay_open,media_type=audio;'
             '%${isFileSource ? utf8.encode(audio).length : audio.length}%$audio');
       }
-      audioFilterExtras(volume, map: extras);
     }
 
     assert(!isLive || seekTo == null);
@@ -959,6 +1140,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       ),
       play: false,
     );
+    applyAudioNormalization(player);
   }
 
   Future<void>? refreshPlayer() {
@@ -968,7 +1150,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (_videoPlayerController case final ctr? when (ctr.current.isNotEmpty)) {
       var media = ctr.current.last;
       if (!isLive) media = media.copyWith(start: ctr.state.position);
-      return ctr.open(media, play: true);
+      return ctr
+          .open(media, play: true)
+          .whenComplete(
+            () => applyAudioNormalization(ctr),
+          );
     }
     return null;
   }
@@ -1057,6 +1243,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         for (final element in _statusListeners) {
           element(playing ? .playing : .paused);
         }
+        WatchroomAdapter.instance.observeNativeState(this);
 
         final seconds = videoPlayerController!.state.position.inSeconds;
         if (seconds != 0) {
@@ -1193,6 +1380,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     try {
       await _videoPlayerController?.seek(position);
       _updateIOSPip(position);
+      WatchroomAdapter.instance.observe(this, 'seek');
     } catch (e) {
       if (kDebugMode) debugPrint('seek failed: $e');
     }
@@ -1234,12 +1422,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     audioSessionHandler?.setActive(true);
 
     playerStatus = .playing;
+    WatchroomAdapter.instance.observe(this, 'play');
   }
 
   /// 暂停播放
   Future<void> pause({bool notify = true, bool isInterrupt = false}) async {
     await _videoPlayerController?.pause();
     playerStatus = .paused;
+    WatchroomAdapter.instance.observe(this, 'pause');
 
     // 主动暂停时让出音频焦点
     if (!isInterrupt) {
@@ -1282,7 +1472,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       this.volume.value = volume;
       try {
         if (PlatformUtils.isDesktop) {
-          await setVolumeCapped(_videoPlayerController, volume);
+          await setVolumeCapped(
+            _videoPlayerController,
+            volume,
+            reapplyFilters: applyAudioNormalization,
+          );
         } else {
           FlutterVolumeController.updateShowSystemUI(false);
           await FlutterVolumeController.setVolume(volume);
@@ -1673,6 +1867,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       IOSPipHelper.dispose();
     }
     _timer?.cancel();
+    persistLoudnessSettings();
     // _position.close();
     // _playerEventSubs?.cancel();
     // _sliderPosition.close();
@@ -1836,6 +2031,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   void onPopInvokedWithResult(bool didPop, Object? result) {
     if (didPop) {
+      WatchroomAdapter.instance.onPlayerExit(this);
       if (playerStatus.isPlaying) {
         pause();
       }

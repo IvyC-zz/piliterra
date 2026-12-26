@@ -11,6 +11,8 @@ import 'package:PiliPlus/grpc/bilibili/app/listener/v1.pb.dart'
         ResponseUrl;
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/models/common/audio_normalization.dart';
+import 'package:PiliPlus/models/video/play/url.dart' show Volume;
 import 'package:PiliPlus/pages/audio/base_controller.dart';
 import 'package:PiliPlus/pages/common/common_intro_controller.dart'
     show FavMixin;
@@ -44,6 +46,7 @@ class OnlineAudioController extends GetxController
         FavMixin,
         BlockConfigMixin,
         BlockMixin,
+        AudioNormalizationMixin,
         BaseAudioController<DetailItem> {
   late Int64 id;
   late Int64 oid;
@@ -86,7 +89,11 @@ class OnlineAudioController extends GetxController
     final hasAudioUrl = audioUrl != null;
     if (hasAudioUrl) {
       _querySponsorBlock();
-      onOpenMedia(audioUrl, grpc: args['grpc'] ?? false);
+      onOpenMedia(
+        audioUrl,
+        grpc: args['grpc'] ?? false,
+        volume: videoDetailController?.volume,
+      );
     }
     ConnectivityUtils.isWiFi.then((isWiFi) {
       cacheAudioQa = isWiFi ? Pref.defaultAudioQa : Pref.defaultAudioQaCellular;
@@ -189,6 +196,19 @@ class OnlineAudioController extends GetxController
   void _onPlay(PlayURLResp data) {
     final PlayInfo? playInfo = data.playerInfo.values.firstOrNull;
     if (playInfo != null) {
+      Volume? volume;
+      if (playInfo.hasVolume()) {
+        final volumeInfo = playInfo.volume;
+        volume = Volume(
+          measuredI: volumeInfo.measuredI,
+          measuredLra: volumeInfo.measuredLra,
+          measuredTp: volumeInfo.measuredTp,
+          measuredThreshold: volumeInfo.measuredThreshold,
+          targetOffset: volumeInfo.targetOffset,
+          targetI: volumeInfo.targetI,
+          targetTp: volumeInfo.targetTp,
+        );
+      }
       if (playInfo.hasPlayDash()) {
         final playDash = playInfo.playDash;
         final audios = playDash.audio;
@@ -197,7 +217,7 @@ class OnlineAudioController extends GetxController
         }
         position.value = 0;
         final audio = audios.findTargetMedia((e) => e.id, cacheAudioQa);
-        onOpenMedia(VideoUtils.getCdnUrl(audio.playUrls));
+        onOpenMedia(VideoUtils.getCdnUrl(audio.playUrls), volume: volume);
       } else if (playInfo.hasPlayUrl()) {
         final playUrl = playInfo.playUrl;
         final durls = playUrl.durl;
@@ -206,7 +226,7 @@ class OnlineAudioController extends GetxController
         }
         final durl = durls.first;
         position.value = 0;
-        onOpenMedia(VideoUtils.getCdnUrl(durl.playUrls));
+        onOpenMedia(VideoUtils.getCdnUrl(durl.playUrls), volume: volume);
       }
     }
   }

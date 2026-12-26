@@ -18,6 +18,7 @@ import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/grpc/bilibili/app/listener/v1.pb.dart'
     show PlaylistSource, ListOrder, DetailItem;
+import 'package:PiliPlus/models/common/audio_normalization.dart';
 import 'package:PiliPlus/models/common/image_preview_type.dart';
 import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart'
     show BiliDownloadEntryInfo;
@@ -821,6 +822,17 @@ class _AudioPageState extends State<AudioPage> {
                     );
                   },
                 ),
+                if (AudioNormalization.isPlatformSupported)
+                  ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.graphic_eq, size: 20),
+                    title: const Text('音量均衡', style: TextStyle(fontSize: 14)),
+                    onTap: () {
+                      Get
+                        ..back()
+                        ..toNamed('/loudnessSetting');
+                    },
+                  ),
                 if (PlatformUtils.isMobile)
                   ListTile(
                     dense: true,
@@ -834,7 +846,8 @@ class _AudioPageState extends State<AudioPage> {
                       showPlayerVolumeDialog(
                         context,
                         () {},
-                        onChanged: player.setVolume,
+                        onChanged: (v) =>
+                            _controller.applyVolumeCapped(v / 100),
                       );
                     },
                   ),

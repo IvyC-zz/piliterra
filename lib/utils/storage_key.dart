@@ -98,7 +98,11 @@ abstract final class SettingBoxKey {
       refreshDisplacement = 'refreshDisplacement',
       showHotRcmd = 'showHotRcmd',
       audioNormalization = 'audioNormalization',
+      lastEnabledAudioNormalization = 'lastEnabledAudioNormalization',
       fallbackNormalization = 'fallbackNormalization',
+      loudnessTarget = 'loudnessTarget',
+      loudnessStrength = 'loudnessStrength',
+      showPlayerLoudnessBtn = 'showPlayerLoudnessBtn',
       superResolutionType = 'superResolutionType',
       preInitPlayer = 'preInitPlayer',
       mainTabBarView = 'mainTabBarView',
@@ -258,7 +262,8 @@ abstract final class SettingBoxKey {
       liveCdnUrl = 'liveCdnUrl',
       saveReply = 'saveReply',
       appFont = 'appFont',
-      foldDepth = 'foldDepth';
+      foldDepth = 'foldDepth',
+      searchAccountMigrated = 'searchAccountMigrated';
 }
 
 abstract final class LocalCacheKey {

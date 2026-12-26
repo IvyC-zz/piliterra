@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart'
     show BiliDownloadEntryInfo;
+import 'package:PiliPlus/models/common/audio_normalization.dart';
 import 'package:PiliPlus/pages/audio/base_controller.dart';
 import 'package:PiliPlus/pages/download/download/controller.dart';
 import 'package:PiliPlus/pages/sponsor_block/block_mixin.dart';
@@ -14,6 +15,7 @@ class OfflineAudioController extends GetxController
         GetSingleTickerProviderStateMixin,
         BlockConfigMixin,
         BlockMixin,
+        AudioNormalizationMixin,
         BaseAudioController<BiliDownloadEntryInfo> {
   @override
   bool get isUgc => true;
@@ -82,8 +84,10 @@ class OfflineAudioController extends GetxController
       hasDashAudio: entry.hasDashAudio,
     );
     updateCurrItem(entry);
-    onOpenMedia(fileSource.audioSource ?? fileSource.videoSource)
-        .whenComplete(() => _initLocalSkipIfNeeded(entry));
+    onOpenMedia(
+      fileSource.audioSource ?? fileSource.videoSource,
+      volume: entry.volume,
+    ).whenComplete(() => _initLocalSkipIfNeeded(entry));
   }
 
   void _initLocalSkipIfNeeded(BiliDownloadEntryInfo entry) {
