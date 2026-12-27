@@ -5,6 +5,34 @@ import 'package:PiliPlus/services/download/bili_cache_import.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
+class _Documents implements BiliCacheDocumentSource {
+  _Documents(this.files);
+
+  final Map<String, List<int>> files;
+  int copies = 0;
+
+  @override
+  Future<Map<String, bool>> list(String relative) async {
+    final prefix = relative.isEmpty ? '' : '$relative/';
+    final children = <String, bool>{};
+    for (final path in files.keys.where((path) => path.startsWith(prefix))) {
+      final parts = path.substring(prefix.length).split('/');
+      children[parts.first] = parts.length > 1;
+    }
+    return children;
+  }
+
+  @override
+  Future<String> readText(String relative) async =>
+      utf8.decode(files[relative]!);
+
+  @override
+  Future<void> copyFile(String relative, File target) async {
+    copies++;
+    await target.writeAsBytes(files[relative]!);
+  }
+}
+
 void main() {
   late Directory root, source, staging, destination;
   late Directory part, target;
@@ -50,6 +78,46 @@ void main() {
     target = Directory(p.join(destination.path, '123', 'c_456'));
   });
   tearDown(() => root.delete(recursive: true));
+
+  test('imports and deduplicates a document tree without raw access', () async {
+    final documents = _Documents({
+      'from/part/entry.json': await metadata.readAsBytes(),
+      'from/part/80/0.mp4': await media.readAsBytes(),
+    });
+    await source.delete(recursive: true);
+    Future<BiliCacheImportResult> runGranted() => importBiliCache(
+      source: source,
+      documents: documents,
+      staging: destination,
+      destination: destination,
+    );
+    final first = await runGranted();
+    expect(first.errors, isEmpty);
+    expect(first.imported, 1);
+    expect(await File(p.join(target.path, '80', '0.mp4')).readAsBytes(), [
+      1,
+      2,
+      3,
+    ]);
+    expect((await runGranted()).skipped, 1);
+    expect(documents.copies, 2);
+    expect(source.existsSync(), isFalse);
+  });
+
+  test('rejects document names that could escape staging', () async {
+    final documents = _Documents({
+      'from/part/entry.json': await metadata.readAsBytes(),
+      'from/part/../escape': [1],
+    });
+    final result = await importBiliCache(
+      source: source,
+      documents: documents,
+      staging: staging,
+      destination: destination,
+    );
+    expect(result.errors.single, contains('无效的文档名称'));
+    expect(target.existsSync(), isFalse);
+  });
 
   test(
     'publishes by model identity, leaves source unchanged and skips repeats',
