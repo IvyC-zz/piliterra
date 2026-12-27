@@ -4,7 +4,7 @@ on:
     workflow_dispatch:
         inputs:
             tag:
-                description: "Release tag (leave empty to upload a workflow artifact only)"
+                description: "Release tag: [v]major.minor.patch[.revision] (leave empty for artifact only)"
                 required: false
                 default: ""
                 type: string
@@ -77,15 +77,16 @@ jobs:
 
             - name: Set version metadata
               shell: pwsh
+              env:
+                  RELEASE_TAG: ${{ inputs.tag }}
               run: lib/scripts/build.ps1
 
             - name: Build arm64-v8a APK
-              run: flutter build apk --release --target-platform android-arm64 --dart-define-from-file=pili_release.json --no-pub
+              run: flutter build apk --release --build-name="$build_name" --target-platform android-arm64 --dart-define-from-file=pili_release.json --no-pub
 
             - name: Name APK
               shell: bash
               run: |
-                  version=$(grep '^version:' pubspec.yaml | sed -E 's/version: ([^+]*)\+([0-9]+)/\1+\2/')
                   mv build/app/outputs/flutter-apk/app-release.apk "Piliterra_android_${version}_arm64-v8a.apk"
                   echo "apk_name=Piliterra_android_${version}_arm64-v8a.apk" >> "$GITHUB_ENV"
 

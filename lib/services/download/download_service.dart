@@ -81,6 +81,15 @@ class DownloadService extends GetxService {
     waitForInitialization = _readDownloadList();
   }
 
+  void registerImportedEntry(BiliDownloadEntryInfo entry) {
+    downloadList.removeWhere((item) => item.entryDirPath == entry.entryDirPath);
+    final index = downloadList.indexWhere(
+      (item) => item.timeUpdateStamp < entry.timeUpdateStamp,
+    );
+    downloadList.insert(index < 0 ? downloadList.length : index, entry);
+    flagNotifier.refresh();
+  }
+
   Future<void> _readDownloadList() async {
     downloadList.clear();
     final downloadDir = Directory(await _getDownloadPath());

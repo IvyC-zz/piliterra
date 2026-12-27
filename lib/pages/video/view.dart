@@ -1240,7 +1240,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         isPortrait: isPortrait,
         isFullScreen: isFullScreen || isPipMode,
         isVertical: videoDetailController.isVertical.value,
-        intro: videoIntro(needRelated: false, needCtr: false),
+        intro: videoDetailController.isFileSource
+            ? null
+            : videoIntro(needRelated: false, needCtr: false),
       ),
     );
   }

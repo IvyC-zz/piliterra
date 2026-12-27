@@ -31,12 +31,14 @@ class PlDanmakuController {
   late final Map<int, List<DanmakuElem>> _dmSegMap = HashMap();
 
   void dispose() {
+    _fileDmLoad = null;
     _dmSegMap.clear();
     _requestedSeg.clear();
   }
 
   void reset(int cid) {
     _cid = cid;
+    _fileDmLoad = null;
     _dmSegMap.clear();
     _requestedSeg.clear();
   }
@@ -117,16 +119,17 @@ class PlDanmakuController {
     return _dmSegMap[progress ~/ 100];
   }
 
-  bool _fileDmLoaded = false;
+  // Keep one read per episode; a reset also invalidates an unfinished read.
+  Object? _fileDmLoad;
 
   void initFileDmIfNeeded() {
-    if (_fileDmLoaded) return;
-    _fileDmLoaded = true;
-    _initFileDm();
+    if (_fileDmLoad != null) return;
+    final load = _fileDmLoad = Object();
+    _initFileDm(load);
   }
 
   @pragma('vm:notify-debugger-on-exception')
-  Future<void> _initFileDm() async {
+  Future<void> _initFileDm(Object load) async {
     try {
       final file = File(
         path.join(
@@ -136,7 +139,7 @@ class PlDanmakuController {
       );
       if (!file.existsSync()) return;
       final bytes = await file.readAsBytes();
-      if (bytes.isEmpty) return;
+      if (load != _fileDmLoad || bytes.isEmpty) return;
       final elem = DmSegMobileReply.fromBuffer(bytes).elems;
       handleDanmaku(elem);
     } catch (e, s) {
