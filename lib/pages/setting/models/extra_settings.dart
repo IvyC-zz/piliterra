@@ -14,6 +14,7 @@ import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliPlus/pages/common/slide/common_slide_page.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
+import 'package:PiliPlus/pages/setting/widgets/bili_cache_import_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/slider_dialog.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
@@ -52,7 +53,7 @@ List<SettingsModel> get extraSettings => [
       leading: const Icon(Icons.storage),
       onTap: _showDownPathDialog,
     ),
-  ] else if (Platform.isAndroid)
+  ] else if (Platform.isAndroid) ...[
     SwitchModel(
       title: '允许三方APP访问私有存储',
       subtitle: '允许三方APP（例如MT管理器）通过访问外部存储的方式访问私有存储下的文件',
@@ -61,6 +62,8 @@ List<SettingsModel> get extraSettings => [
       defaultVal: Pref.enableDocProvider,
       onChanged: AndroidHelper.updateDocProvider,
     ),
+    const BiliCacheImportModel(),
+  ],
   SplitModel(
     normalModel: const NormalModel.split(
       title: '空降助手',
