@@ -5,6 +5,78 @@ import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/services/download/bili_cache_metadata.dart';
 import 'package:path/path.dart' as p;
 
+/// Read-only document tree. Paths are relative to the grant, separated by `/`.
+abstract interface class BiliCacheDocumentSource {
+  /// Implementations must reject duplicate display names before building the map.
+  Future<Map<String, bool>> list(String relative);
+  Future<String> readText(String relative);
+  Future<void> copyFile(String relative, File target);
+}
+
+Stream<({String name, FileSystemEntityType type})> _children(
+  Directory root,
+  String relative,
+  BiliCacheDocumentSource? documents,
+) async* {
+  if (documents == null) {
+    final dir = Directory(p.join(root.path, relative));
+    await for (final child in dir.list(followLinks: false)) {
+      yield (
+        name: p.basename(child.path),
+        type: switch (child) {
+          Directory() => FileSystemEntityType.directory,
+          Link() => FileSystemEntityType.link,
+          _ => FileSystemEntityType.file,
+        },
+      );
+    }
+    return;
+  }
+  yield* _documentChildren(documents, relative);
+}
+
+Stream<({String name, FileSystemEntityType type})> _documentChildren(
+  BiliCacheDocumentSource documents,
+  String relative,
+) async* {
+  for (final child in (await documents.list(relative)).entries) {
+    final name = child.key;
+    if (name.isEmpty ||
+        name == '.' ||
+        name == '..' ||
+        name.contains(RegExp(r'[\\/:\x00]'))) {
+      throw const FileSystemException('无效的文档名称');
+    }
+    yield (
+      name: name,
+      type: child.value
+          ? FileSystemEntityType.directory
+          : FileSystemEntityType.file,
+    );
+  }
+}
+
+Future<void> _copyDocuments(
+  BiliCacheDocumentSource documents,
+  String relative,
+  Directory dst,
+) async {
+  await dst.create();
+  await for (final child in _documentChildren(documents, relative)) {
+    final source = p.posix.join(relative, child.name);
+    final target = p.join(dst.path, child.name);
+    if (FileSystemEntity.typeSync(target, followLinks: false) !=
+        FileSystemEntityType.notFound) {
+      throw FileSystemException('文档名称在目标目录冲突', child.name);
+    }
+    if (child.type == FileSystemEntityType.directory) {
+      await _copyDocuments(documents, source, Directory(target));
+    } else {
+      await documents.copyFile(source, File(target));
+    }
+  }
+}
+
 class BiliCacheImportResult {
   int imported = 0;
   int skipped = 0;
@@ -96,19 +168,22 @@ Future<BiliCacheImportResult> importBiliCache({
   required Directory source,
   required Directory staging,
   required Directory destination,
+  BiliCacheDocumentSource? documents,
   bool Function(int cid)? isBusy,
   void Function(int done, int total)? onProgress,
   void Function(BiliDownloadEntryInfo entry)? onImported,
 }) async {
-  source = Directory(await _canonical(source.absolute));
+  if (documents == null) source = Directory(await _canonical(source.absolute));
   staging = Directory(await _canonical(staging.absolute));
   destination = Directory(await _canonical(destination.absolute));
-  final src = source.path, stage = staging.path, dst = destination.path;
+  final src = p.normalize(source.absolute.path),
+      stage = staging.path,
+      dst = destination.path;
+  final shared = documents != null && p.equals(stage, dst);
   if (_contains(src, stage) ||
       _contains(src, dst) ||
       _contains(dst, src) ||
-      _contains(stage, dst) ||
-      _contains(dst, stage)) {
+      (!shared && (_contains(stage, dst) || _contains(dst, stage)))) {
     throw const FileSystemException('源、中转和目标目录重叠');
   }
   if (Platform.isAndroid) {
@@ -126,22 +201,23 @@ Future<BiliCacheImportResult> importBiliCache({
     }
   }
   final result = BiliCacheImportResult();
-  final entries = <Directory>[];
+  final entries = <String>[];
   // Only scan download/<page>/<entry>. Permission errors on the root must not
   // masquerade as an empty successful import.
-  await for (final page in source.list(followLinks: false)) {
-    if (page is Link) {
-      result._fail('${p.basename(page.path)}：不导入符号链接');
-    } else if (page is Directory) {
+  await for (final page in _children(source, '', documents)) {
+    if (page.type == FileSystemEntityType.link) {
+      result._fail('${page.name}：不导入符号链接');
+    } else if (page.type == FileSystemEntityType.directory) {
       try {
-        await for (final part in page.list(followLinks: false)) {
-          if (part is Directory) entries.add(part);
-          if (part is Link) {
-            result._fail('${p.relative(part.path, from: src)}：不导入符号链接');
+        await for (final part in _children(source, page.name, documents)) {
+          final path = p.posix.join(page.name, part.name);
+          if (part.type == FileSystemEntityType.directory) entries.add(path);
+          if (part.type == FileSystemEntityType.link) {
+            result._fail('$path：不导入符号链接');
           }
         }
       } on FileSystemException catch (e) {
-        result._fail('${p.basename(page.path)}：$e');
+        result._fail('${page.name}：$e');
       }
     }
   }
@@ -154,17 +230,19 @@ Future<BiliCacheImportResult> importBiliCache({
   for (final entry in entries) {
     Directory? work, pending;
     try {
-      final id = _identity(await _json(entry));
+      final local = Directory(p.join(src, entry));
+      final json = documents == null
+          ? await _json(local)
+          : jsonDecode(await documents.readText('$entry/entry.json'))
+                as Map<String, dynamic>;
+      final id = _identity(json);
       final page = Directory(p.join(dst, id.page));
       final finalDir = Directory(p.join(page.path, id.part));
       if (isBusy?.call(id.cid) == true) {
         result.skipped++;
         continue;
       }
-      final pageType = FileSystemEntity.typeSync(
-        page.path,
-        followLinks: false,
-      );
+      final pageType = FileSystemEntity.typeSync(page.path, followLinks: false);
       if (pageType != FileSystemEntityType.notFound) {
         _expect(page.path, FileSystemEntityType.directory);
         if (FileSystemEntity.typeSync(finalDir.path, followLinks: false) !=
@@ -181,8 +259,15 @@ Future<BiliCacheImportResult> importBiliCache({
         }
       }
       work = await staging.createTemp('.pili-import-');
-      final staged = Directory(p.join(work.path, 'entry'));
-      await _copy(entry, staged);
+      final holder = shared
+          ? await Directory(p.join(work.path, 'pending')).create()
+          : work;
+      final staged = Directory(p.join(holder.path, 'entry'));
+      if (documents == null) {
+        await _copy(local, staged);
+      } else {
+        await _copyDocuments(documents, entry, staged);
+      }
       await prepareBiliCacheEntry(staged);
       final fixed = await _json(staged);
       if (_identity(fixed) != id) throw const FormatException('复制期间条目标识变更');
@@ -191,10 +276,14 @@ Future<BiliCacheImportResult> importBiliCache({
         ..entryDirPath = finalDir.path;
       // The staging volume may differ from the cache volume. Finish all I/O
       // inside a private same-volume directory, deeper than the cache scan.
-      pending = await destination.createTemp('.pili-import-');
-      final holder = await Directory(p.join(pending.path, 'pending')).create();
-      final ready = Directory(p.join(holder.path, 'entry'));
-      await _copy(staged, ready);
+      var ready = staged;
+      if (!shared) {
+        pending = await destination.createTemp('.pili-import-');
+        final holder = await Directory(p.join(pending.path, 'pending'))
+            .create();
+        ready = Directory(p.join(holder.path, 'entry'));
+        await _copy(staged, ready);
+      }
       if (isBusy?.call(id.cid) == true) {
         result.skipped++;
         continue;
@@ -215,7 +304,7 @@ Future<BiliCacheImportResult> importBiliCache({
         result.errors.add('已导入 ${id.page}/${id.part}，但列表更新失败：$e');
       }
     } catch (e) {
-      result._fail('${p.relative(entry.path, from: src)}：$e');
+      result._fail('$entry：$e');
     } finally {
       // Only delete directories created by this invocation, never by globbing
       // a potentially user-owned or still-active work directory on restart.

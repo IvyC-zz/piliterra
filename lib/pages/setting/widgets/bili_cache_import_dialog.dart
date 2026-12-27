@@ -8,12 +8,42 @@ import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 const _official = '/storage/emulated/0/Android/data/tv.danmaku.bili/download';
 String get _defaultStage => p.join(p.dirname(downloadPath), 'pili_migrate');
+
+// The system grants access to a document tree, not to its filesystem path.
+class _AndroidCacheTree implements BiliCacheDocumentSource {
+  const _AndroidCacheTree(this.root);
+  final String root;
+  static const _channel = MethodChannel('piliterra/cache_import');
+
+  Future<bool> authorize() async =>
+      await _channel.invokeMethod<bool>('authorize', {'path': root}) ?? false;
+
+  Map<String, String> _args(String relative) => {
+    'root': root,
+    'relative': relative,
+  };
+
+  @override
+  Future<Map<String, bool>> list(String relative) async =>
+      (await _channel.invokeMapMethod<String, bool>('list', _args(relative)))!;
+
+  @override
+  Future<String> readText(String relative) async =>
+      (await _channel.invokeMethod<String>('readText', _args(relative)))!;
+
+  @override
+  Future<void> copyFile(String relative, File target) => _channel.invokeMethod(
+    'copyFile',
+    {..._args(relative), 'target': target.path},
+  );
+}
 
 // Settings and search can both show the row; they must share one operation.
 typedef _Status = ({bool running, String message, double? progress});
@@ -23,6 +53,24 @@ final _status = ValueNotifier<_Status>((
   progress: null,
 ));
 
+Future<Directory> _localSource(Directory staged) async {
+  final original = Directory(_official);
+  try {
+    if (!await original.list(followLinks: false).isEmpty ||
+        !staged.existsSync()) {
+      return original;
+    }
+  } on FileSystemException {
+    if (!staged.existsSync()) {
+      throw FileSystemException(
+        '无法读取原版目录。请将原版 download 内的各视频目录复制到下列目录，然后重试',
+        staged.path,
+      );
+    }
+  }
+  return staged;
+}
+
 Future<void> _run(String stage) async {
   if (_status.value.running) return;
   _status.value = (running: true, message: '正在查找离线缓存…', progress: null);
@@ -30,26 +78,23 @@ Future<void> _run(String stage) async {
   try {
     final service = Get.find<DownloadService>();
     await service.waitForInitialization;
-    final staged = Directory(p.join(stage, 'src'));
-    var source = Directory(_official);
-    try {
-      // Some devices hide other apps' files behind an empty listing.
-      if (await source.list(followLinks: false).isEmpty &&
-          staged.existsSync()) {
-        source = staged;
-      }
-    } on FileSystemException {
-      if (!staged.existsSync()) {
-        throw FileSystemException(
-          '无法读取原版目录。请将原版 download 内的各视频目录复制到下列目录，然后重试',
-          staged.path,
-        );
-      }
-      source = staged;
+    final staged = Directory(
+      p.basename(stage) == 'src' ? stage : p.join(stage, 'src'),
+    );
+    final publicSource =
+        Platform.isAndroid &&
+        RegExp(r'^/storage/emulated/\d+/(?!Android/(?:data|obb)/)')
+            .hasMatch(staged.path);
+    final tree = publicSource ? _AndroidCacheTree(staged.path) : null;
+    if (tree != null && !await tree.authorize()) {
+      message = '未获授权，未开始导入。请在系统选择器中选择 ${staged.path}，并点「使用此文件夹」。';
+      return;
     }
+    final source = tree == null ? await _localSource(staged) : staged;
     final result = await importBiliCache(
       source: source,
-      staging: Directory(stage),
+      documents: tree,
+      staging: Directory(tree != null ? downloadPath : staged.parent.path),
       destination: Directory(downloadPath),
       isBusy: (cid) =>
           service.curCid == cid ||
@@ -185,7 +230,7 @@ class _ImportDialogState extends State<_ImportDialog> {
         const SelectableText('原版目录（只读）：\n$_official'),
         const SizedBox(height: 8),
         const Text(
-          'Android 11 及以上通常不能直接读取原版目录。此时请通过已有权限的文件管理器或电脑，将 download 内的各视频目录复制到「中转目录/src/」，不要移动原文件。导入时不会修改原文件或 src 副本。',
+          '请将原版 download 内的各视频目录复制到「中转目录/src/」，不要移动原文件。使用手机公共存储时，也可直接填写 src 目录；首次导入请在系统选择器中授权该 src 文件夹。导入不会修改源文件。',
         ),
         const SizedBox(height: 12),
         TextField(
