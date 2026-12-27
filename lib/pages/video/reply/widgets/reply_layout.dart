@@ -18,7 +18,6 @@
 // ignore_for_file: library_private_types_in_public_api
 
 import 'package:PiliPlus/common/widgets/slotted_helper.dart';
-import 'package:PiliPlus/pages/video/reply/widgets/reply_header_layout.dart';
 import 'package:flutter/rendering.dart' show BoxHitTestResult;
 import 'package:flutter/widgets.dart';
 
@@ -29,10 +28,7 @@ enum _ReplyType {
   pictures,
   actions,
   replies,
-  divider,
 }
-
-const _kPadWidth = 360.0;
 
 const _kLeftPadding = 12.0;
 const _kTopPadding = 14.0;
@@ -41,26 +37,14 @@ const _kBottomPadding = 5.0;
 const _kPaddingH = _kLeftPadding + _kRightPadding;
 
 const _kHeaderBottomSpacing = 10.0;
-const _kHeaderTotalHeight = kReplyAvatarSize + _kHeaderBottomSpacing;
-
-const _kContentLeftPadding = 45.0;
-const _kContentRightPadding = 6.0;
-const _kContentDx = _kLeftPadding + _kContentLeftPadding;
-const _kContentPaddingH = _kContentLeftPadding + _kContentRightPadding;
 
 const _kPicBottomSpacing = 4.0;
 
 const _kActionHeight = 32.0;
-const _kActionLeftPadding = 38.0;
-const _kActionRightPadding = 1.0;
 const _kActionTopSpacing = 4.0;
-const _kActionDx = _kLeftPadding + _kActionLeftPadding;
-const _kActionPaddingH = _kActionLeftPadding + _kActionRightPadding;
 
 const _kRepliesTopSpacing = 5.0;
 const _kRepliesBottomSpacing = 12.0;
-
-const _kDividerHeight = 0.3;
 
 class ReplyLayout
     extends SlottedMultiChildRenderObjectWidget<_ReplyType, RenderBox> {
@@ -73,7 +57,6 @@ class ReplyLayout
     required this.pictures,
     required this.actions,
     required this.replies,
-    required this.divider,
   });
 
   final bool pad;
@@ -84,7 +67,6 @@ class ReplyLayout
   final Widget? pictures;
   final Widget? actions;
   final Widget? replies;
-  final Widget? divider;
 
   @override
   Iterable<_ReplyType> get slots => _ReplyType.values;
@@ -97,7 +79,6 @@ class ReplyLayout
     .pictures => pictures,
     .actions => actions,
     .replies => replies,
-    .divider => divider,
   };
 
   @override
@@ -122,7 +103,6 @@ class _RenderReplyLayout extends RenderBox
   RenderBox? get pictures => childForSlot(.pictures);
   RenderBox? get actions => childForSlot(.actions);
   RenderBox? get replies => childForSlot(.replies);
-  RenderBox? get divider => childForSlot(.divider);
 
   _RenderReplyLayout({
     required this._pad,
@@ -143,25 +123,20 @@ class _RenderReplyLayout extends RenderBox
 
     double dy = _kTopPadding;
 
-    final childWidth = maxWidth - _kPaddingH;
+    final childWidth = (maxWidth - _kPaddingH).clamp(0.0, maxWidth);
+    final innerC = BoxConstraints(maxWidth: childWidth);
 
     final header = this.header
       ..layout(
-        BoxConstraints.tightFor(width: childWidth, height: kReplyAvatarSize),
+        BoxConstraints.tightFor(width: childWidth),
+        parentUsesSize: true,
       );
     setOffset(header, const Offset(_kLeftPadding, _kTopPadding));
-    dy += _kHeaderTotalHeight;
+    dy += header.size.height + _kHeaderBottomSpacing;
 
-    final needsPad = pad && maxWidth > _kPadWidth;
-    final double contentWidth, contentDx;
-    if (needsPad) {
-      contentWidth = childWidth - _kContentPaddingH;
-      contentDx = _kContentDx;
-    } else {
-      contentWidth = childWidth - _kContentRightPadding;
-      contentDx = _kLeftPadding;
-    }
-    final contentC = BoxConstraints(maxWidth: contentWidth);
+    final contentPadding = EdgeInsets.only(left: pad ? 45 : 6, right: 6);
+    final contentDx = _kLeftPadding + contentPadding.left;
+    final contentC = innerC.deflate(contentPadding);
 
     final vote = this.vote;
     if (vote != null) {
@@ -185,41 +160,26 @@ class _RenderReplyLayout extends RenderBox
 
     final actions = this.actions;
     if (actions != null) {
-      final double actionDx;
-      final Size actionsSize;
-      if (needsPad) {
-        actionsSize = Size(childWidth - _kActionPaddingH, _kActionHeight);
-        actionDx = _kActionDx;
-      } else {
-        actionsSize = Size(maxWidth - 12.0, _kActionHeight);
-        actionDx = 4.0;
-      }
-
-      actions.layout(BoxConstraints.tight(actionsSize));
+      final actionPadding = EdgeInsets.only(left: pad ? 38 : 0, right: 7);
+      final actionWidth = innerC.deflate(actionPadding).maxWidth;
+      actions.layout(
+        BoxConstraints.tightFor(width: actionWidth, height: _kActionHeight),
+      );
       dy += _kActionTopSpacing;
-      setOffset(actions, Offset(actionDx, dy));
-      dy += actionsSize.height;
+      setOffset(actions, Offset(_kLeftPadding + actionPadding.left, dy));
+      dy += _kActionHeight;
     }
 
     final replies = this.replies;
     if (replies != null) {
+      const padding = EdgeInsets.only(left: 42, right: 4);
       final repliesSize =
-          (replies..layout(contentC, parentUsesSize: true)).size;
+          (replies..layout(innerC.deflate(padding), parentUsesSize: true)).size;
       dy += _kRepliesTopSpacing;
-      setOffset(replies, Offset(contentDx, dy));
+      setOffset(replies, Offset(_kLeftPadding + padding.left, dy));
       dy += repliesSize.height + _kRepliesBottomSpacing;
-    } else {
-      dy += _kBottomPadding;
     }
-
-    final divider = this.divider;
-    if (divider != null) {
-      divider.layout(
-        BoxConstraints.tightFor(width: contentWidth, height: _kDividerHeight),
-      );
-      setOffset(divider, Offset(contentDx, dy));
-      dy += _kDividerHeight;
-    }
+    dy += _kBottomPadding;
 
     size = constraints.constrainDimensions(maxWidth, dy);
   }
@@ -238,7 +198,6 @@ class _RenderReplyLayout extends RenderBox
     doPaint(pictures);
     doPaint(actions);
     doPaint(replies);
-    doPaint(divider);
   }
 
   @override

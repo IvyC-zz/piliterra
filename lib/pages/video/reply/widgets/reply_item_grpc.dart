@@ -258,12 +258,6 @@ class ReplyItemGrpc extends StatelessWidget {
     Widget? pictures;
     Widget? actions;
     Widget? replies;
-    final divider = needsDivider
-        ? Divider(
-            height: 0.3,
-            color: colorScheme.outline.withValues(alpha: 0.08),
-          )
-        : null;
 
     if (reason != null) {
       onTap = () {};
@@ -361,14 +355,13 @@ class ReplyItemGrpc extends StatelessWidget {
     final isTree = depth >= 0;
 
     Widget child = ReplyLayout(
-      pad: !isTree && replyLevel != 0,
+      pad: reason == null && !isTree && replyLevel != 0,
       header: header,
       vote: vote,
       message: message,
       pictures: pictures,
       actions: actions,
       replies: replies,
-      divider: divider,
     );
 
     if (isTree) {
@@ -380,6 +373,21 @@ class ReplyItemGrpc extends StatelessWidget {
         // onTapDot: (i) => debugPrint('onTapDot: $i'),
         onScrollLeft: onScrollLeft,
         child: child,
+      );
+    }
+
+    if (needsDivider) {
+      child = Column(
+        mainAxisSize: .min,
+        children: [
+          child,
+          Divider(
+            indent: 55,
+            endIndent: 15,
+            height: 0.3,
+            color: colorScheme.outline.withValues(alpha: 0.08),
+          ),
+        ],
       );
     }
 

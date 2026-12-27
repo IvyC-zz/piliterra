@@ -107,7 +107,6 @@ class _RenderReplyHeaderLayout extends RenderBox
     var remainWidth = maxWidth;
 
     final avatar = this.avatar..layout(_kReplyAvatarC);
-    setOffset(avatar, .zero);
 
     final garb = this.garb;
     Size garbSize = .zero;
@@ -117,7 +116,7 @@ class _RenderReplyHeaderLayout extends RenderBox
         garb,
         Offset(
           maxWidth - garbSize.width,
-          (kReplyAvatarSize - garbSize.height) / 2,
+          0,
         ),
       );
 
@@ -128,29 +127,33 @@ class _RenderReplyHeaderLayout extends RenderBox
           fanNum,
           Offset(
             maxWidth - fanNumSize.width,
-            (kReplyAvatarSize - fanNumSize.height) / 2,
+            (kReplyGarbHeight - fanNumSize.height) / 2,
           ),
         );
       }
 
-      remainWidth -= math.min(_kReplyGarbWidth, garbSize.width);
+      remainWidth -= _kReplyGarbWidth;
     }
 
     final uname = this.uname;
-    final unameC = BoxConstraints(maxWidth: remainWidth - _kReplyUnameDx);
+    final unameC = BoxConstraints(
+      maxWidth: math.max(0, remainWidth - _kReplyUnameDx),
+    );
     final unameSize = (uname..layout(unameC, parentUsesSize: true)).size;
     final ctime = this.ctime;
     final ctimeSize = (ctime..layout(unameC, parentUsesSize: true)).size;
 
     final unameTotalHeight = unameSize.height + ctimeSize.height;
-    final unameDy = (kReplyAvatarSize - unameTotalHeight) / 2;
+    final height = math.max(kReplyAvatarSize, unameTotalHeight);
+    setOffset(avatar, Offset(0, (height - kReplyAvatarSize) / 2));
+    final unameDy = (height - unameTotalHeight) / 2;
     setOffset(uname, Offset(_kReplyUnameDx, unameDy));
 
     setOffset(ctime, Offset(_kReplyUnameDx, unameDy + unameSize.height));
     _userInfoWidth =
         _kReplyUnameDx + math.max(unameSize.width, ctimeSize.width);
 
-    size = constraints.constrainDimensions(maxWidth, kReplyAvatarSize);
+    size = constraints.constrainDimensions(maxWidth, height);
   }
 
   @override
@@ -164,8 +167,8 @@ class _RenderReplyHeaderLayout extends RenderBox
     doPaint(avatar);
     doPaint(uname);
     doPaint(ctime);
-    doPaint(fanNum);
     doPaint(garb);
+    doPaint(fanNum);
   }
 
   set toUserPage(GestureTapCallback? value) {
