@@ -821,12 +821,7 @@ class VideoDetailController extends GetxController
     seek = WatchroomAdapter.instance.startPosition(epId) ?? seek;
     await plPlayerController.setDataSource(
       isFileSource
-          ? FileSource(
-              dir: entry.entryDirPath,
-              typeTag: entry.typeTag!,
-              isMp4: entry.mediaType == 1,
-              hasDashAudio: entry.hasDashAudio,
-            )
+          ? FileSource.fromEntry(entry)
           : NetworkSource(
               videoSource: videoUrl!,
               audioSource: audioUrl,

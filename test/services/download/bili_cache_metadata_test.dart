@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:PiliPlus/models_new/download/bili_download_media_file_info.dart';
+import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/services/download/bili_cache_metadata.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -92,6 +93,22 @@ void main() {
       expect(await sub.readAsString(), text);
     },
   );
+
+  test('audio-only import plays the single primary DASH file', () async {
+    legacy['audio_only'] = true;
+    await save();
+    await index.writeAsString('{"video":[{"id":30280}]}');
+    await child('80/audio.m4s').delete();
+    final model = await prepareBiliCacheEntry(entry)
+      ..entryDirPath = entry.path;
+    expect(model.toJson()['audio_only'], isTrue);
+    expect(model.preferedAudioQuality, 30280);
+    final source = FileSource.fromEntry(model);
+    expect(source.audioSource, isNull);
+    expect(source.videoSource, p.join(entry.path, '80', 'video.m4s'));
+    await child('80/video.m4s').delete();
+    await expectLater(prepareBiliCacheEntry(entry), throwsFormatException);
+  });
 
   test('PGC MP4 preserves the season group and source CID', () async {
     legacy

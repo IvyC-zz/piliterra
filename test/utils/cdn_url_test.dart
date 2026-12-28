@@ -75,4 +75,12 @@ void main() {
     expect(VideoUtils.getCdnUrl([cosov, lookalike, akamai]), akamai);
     expect(VideoUtils.getCdnUrl([cosov, lookalike]), cosov);
   });
+
+  test('switching mirrors drops the relay port but keeps the query', () {
+    const relay = 'https://relay.example:4483/upgcxcode/01/video.m4s?x=1';
+    expect(
+      VideoUtils.getCdnUrl([relay], defaultCDNService: CDNService.ali),
+      'https://${CDNService.ali.host}/upgcxcode/01/video.m4s?x=1',
+    );
+  });
 }
