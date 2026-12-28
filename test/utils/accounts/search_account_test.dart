@@ -51,11 +51,11 @@ void main() {
     GStorage.setting = await Hive.openBox('setting');
     await Accounts.init();
     final login = LoginAccount(
-      BiliCookieJar.fromJson({'DedeUserID': '1'}),
-      '',
-      '',
-      {AccountType.recommend},
-      '',
+      cookieJar: BiliCookieJar.fromJson({'DedeUserID': '1'}),
+      accessKey: '',
+      refresh: '',
+      type: {AccountType.recommend},
+      buvid: '',
     )..activated = true;
     await login.onChange();
     await Accounts.refresh();

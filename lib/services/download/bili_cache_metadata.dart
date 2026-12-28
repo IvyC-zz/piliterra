@@ -46,7 +46,7 @@ Future<void> validateBiliCacheMedia(
     1 => [PathUtils.videoNameType1],
     2 => [
       PathUtils.videoNameType2,
-      if (entry.hasDashAudio) PathUtils.audioNameType2,
+      if (!entry.audioOnly && entry.hasDashAudio) PathUtils.audioNameType2,
     ],
     _ => throw FormatException('不支持的 media_type：${entry.mediaType}'),
   };
@@ -134,7 +134,9 @@ void _dashIndex(Map<String, dynamic> index, Map<String, dynamic> entry) {
   }
   final media = Type2.fromJson(index);
   if (media.video.isEmpty) throw const FormatException('缺少 DASH 视频轨');
-  final audio = media.audio?.firstOrNull;
+  final audio = entry['audio_only'] == true
+      ? media.video.first
+      : media.audio?.firstOrNull;
   if (entry['has_dash_audio'] == true && audio == null) {
     throw const FormatException('缺少 DASH 音轨');
   }

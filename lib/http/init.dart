@@ -19,7 +19,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:dio_http2_adapter/dio_http2_adapter.dart';
-import 'package:flutter/foundation.dart' show kDebugMode, listEquals;
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode, listEquals;
 
 class Request {
   static final gzip = ZLibDecoder(gzip: true);
@@ -159,6 +159,10 @@ class Request {
     final connectionManager = _enableHttp2
         ? ConnectionManager(
             idleTimeout: const Duration(seconds: 15),
+            // 同时声明 http/1.1：只提供 http/1.1 的服务端（RFC 7301 严格实现）
+            // 会抛 DioH2NotSupportedException 并落到 fallbackAdapter，
+            // 否则 TLS 握手阶段就被 no_application_protocol 拒绝。
+            supportedProtocols: const ['h2', 'http/1.1'],
             onClientCreate: enableSystemProxy
                 ? (_, config) => config
                     ..proxy = Uri(
@@ -230,13 +234,20 @@ class Request {
       );
     }
 
-    // 日志拦截器 输出请求、响应内容
+    // OAuth requests can carry credentials in the query, including on errors.
     if (kDebugMode) {
       dio.interceptors.add(
-        LogInterceptor(
-          request: false,
-          requestHeader: false,
-          responseHeader: false,
+        InterceptorsWrapper(
+          onResponse: (response, handler) {
+            final uri = response.requestOptions.uri;
+            debugPrint('HTTP ${response.statusCode} ${uri.host}${uri.path}');
+            handler.next(response);
+          },
+          onError: (error, handler) {
+            final uri = error.requestOptions.uri;
+            debugPrint('HTTP ${error.type.name} ${uri.host}${uri.path}');
+            handler.next(error);
+          },
         ),
       );
     }

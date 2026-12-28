@@ -8,12 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 
 LoginAccount _account() => LoginAccount(
-  BiliCookieJar.fromJson({
+  cookieJar: BiliCookieJar.fromJson({
     'DedeUserID': '123',
     'bili_jct': 'csrf',
   }),
-  'access-key',
-  'refresh-token',
+  accessKey: 'access-key',
+  refresh: 'refresh-token',
+  buvid: 'test-buvid',
 );
 
 void main() {
@@ -31,6 +32,35 @@ void main() {
   tearDownAll(() async {
     await Hive.close();
     await tempDir.delete(recursive: true);
+  });
+
+  test(
+    'old JSON without an expiry and new Hive expiry are compatible',
+    () async {
+      final json = _account().toJson();
+      expect(json.containsKey('expires_in'), isFalse);
+      expect(LoginAccount.fromJson(json).expiresIn, isNull);
+      final expires = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 864000;
+      final account = LoginAccount.fromJson({...json, 'expires_in': expires});
+      await account.refreshTokenIfNeeded();
+      await account.onChange();
+      await Accounts.account.close();
+      Accounts.account = await Hive.openBox<LoginAccount>('account');
+      expect(Accounts.account.get('123')!.toJson(), {
+        ...json,
+        'expires_in': expires,
+      });
+    },
+  );
+
+  test('rotated CSRF is read from the current account cookies', () {
+    final account = _account();
+    expect(account.csrf, 'csrf');
+    final updated = BiliCookieJar.fromJson({'bili_jct': 'rotated'});
+    account.cookieJar.domainCookies['bilibili.com']!['/']!.addAll(
+      updated.domainCookies['bilibili.com']!['/']!,
+    );
+    expect(account.csrf, 'rotated');
   });
 
   test('late account changes cannot recreate a deleted account', () async {
