@@ -39,13 +39,11 @@ class DownloadManager {
       received = 0;
     }
 
-    final sink = file.openWrite(
-      mode: received == 0 ? FileMode.writeOnly : FileMode.writeOnlyAppend,
-    );
+    IOSink? sink;
 
     Future<void> onError(Object e, {bool delete = false}) async {
       try {
-        await sink.close();
+        await sink?.close();
       } catch (_) {}
       if (_status == DownloadStatus.downloading) {
         _status = DownloadStatus.failDownload;
@@ -73,15 +71,31 @@ class DownloadManager {
       await onError(e, delete: true);
       return;
     }
-    final data = response.data!;
-    final contentLength = data.contentLength + received;
-
-    if (received == 0) {
-      onReceiveProgress?.call(0, contentLength);
-    }
-
-    int? last;
     try {
+      final data = response.data!;
+      if (response.statusCode == 416) {
+        await data.stream.drain<void>();
+        final range = response.headers.value('content-range');
+        if (range?.toLowerCase() != 'bytes */$received') {
+          await onError(StateError('range not satisfiable'), delete: true);
+          return;
+        }
+        _status = DownloadStatus.completed;
+        onDone();
+        return;
+      }
+
+      // 服务器忽略 Range 时返回完整文件，不能追加到已有的片段。
+      if (response.statusCode == 200) received = 0;
+      sink = file.openWrite(
+        mode: received == 0 ? FileMode.writeOnly : FileMode.writeOnlyAppend,
+      );
+      final contentLength = data.contentLength + received;
+      if (received == 0) {
+        onReceiveProgress?.call(0, contentLength);
+      }
+
+      int? last;
       await for (final chunk in data.stream) {
         sink.add(chunk);
         received += chunk.length;

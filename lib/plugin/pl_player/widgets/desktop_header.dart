@@ -19,21 +19,24 @@
 
 import 'package:flutter/gestures.dart'
     show PanGestureRecognizer, HitTestTarget, HitTestEntry;
-import 'package:flutter/rendering.dart' show RenderProxyBox;
+import 'package:flutter/rendering.dart'
+    show BoxHitTestEntry, BoxHitTestResult, RenderProxyBox;
 import 'package:flutter/widgets.dart';
 
 class DesktopHeader extends SingleChildRenderObjectWidget {
   const DesktopHeader({
     super.key,
     required this.onPanStart,
+    this.headerHeight = double.infinity,
     required Widget super.child,
   });
 
+  final double headerHeight;
   final VoidCallback? onPanStart;
 
   @override
   RenderObject createRenderObject(BuildContext context) {
-    return _RenderDesktopHeader(onPanStart: onPanStart);
+    return _RenderDesktopHeader(headerHeight)..onPanStart = onPanStart;
   }
 
   @override
@@ -41,21 +44,21 @@ class DesktopHeader extends SingleChildRenderObjectWidget {
     BuildContext context,
     _RenderDesktopHeader renderObject,
   ) {
-    renderObject.onPanStart = onPanStart;
+    renderObject
+      ..headerHeight = headerHeight
+      ..onPanStart = onPanStart;
   }
 }
 
 class _RenderDesktopHeader extends RenderProxyBox {
-  _RenderDesktopHeader({
-    this._onPanStart,
-  });
+  _RenderDesktopHeader(this.headerHeight);
 
-  bool _hitTestSelf = false;
+  double headerHeight;
   VoidCallback? _onPanStart;
   set onPanStart(VoidCallback? value) {
     if (_onPanStart == value) return;
     _onPanStart = value;
-    if (_hitTestSelf = value != null) {
+    if (value != null) {
       _initGestureRecognizer();
     } else {
       _disposeGestureRecognizer();
@@ -70,6 +73,7 @@ class _RenderDesktopHeader extends RenderProxyBox {
 
   void _initGestureRecognizer() {
     _panGestureRecognizer ??= PanGestureRecognizer()
+      ..onlyAcceptDragOnThreshold = true
       ..onStart = _handleOnPanStart;
   }
 
@@ -88,7 +92,13 @@ class _RenderDesktopHeader extends RenderProxyBox {
   }
 
   @override
-  bool hitTestSelf(Offset position) => _hitTestSelf;
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (!size.contains(position)) return false;
+    final draggable = _onPanStart != null && position.dy < headerHeight;
+    // Register the window drag before nested scrollables, but keep taps intact.
+    if (draggable) result.add(BoxHitTestEntry(this, position));
+    return hitTestChildren(result, position: position) || draggable;
+  }
 
   @override
   void dispose() {

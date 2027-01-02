@@ -1,12 +1,17 @@
 import 'package:PiliPlus/utils/bili_colors.dart';
 import 'package:flex_seed_scheme/flex_seed_scheme.dart';
 import 'package:material_ui/material_ui.dart'
-    show ThemeData, Color, ColorScheme, Brightness, Colors;
+    show ThemeData, Color, ColorScheme, Brightness, Colors, FontWeight;
 
 extension ThemeDataExt on ThemeData {
   bool get isLight => brightness.isLight;
 
   bool get isDark => brightness.isDark;
+
+  FontWeight get bold {
+    final weight = textTheme.bodyMedium?.fontWeight;
+    return weight == null || weight == .normal ? .bold : weight;
+  }
 }
 
 extension ColorSchemeExt on ColorScheme {

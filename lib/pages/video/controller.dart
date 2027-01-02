@@ -795,6 +795,10 @@ class VideoDetailController extends GetxController
   }
 
   Future<void>? initPlayerIfNeeded(bool autoFullScreenFlag) {
+    // 多个视频页共用播放器，返回时由 didPopNext 恢复当前页。
+    final owner = PlPlayerController.playOwner?.tag;
+    if (isClosed || (owner != null && owner != heroTag)) return null;
+
     if (_autoPlay.value ||
         WatchroomAdapter.instance.shouldInitialize(epId) ||
         (plPlayerController.preInitPlayer && !plPlayerController.processing) &&

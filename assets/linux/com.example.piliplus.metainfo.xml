@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.example.piliplus</id>
+  <launchable type="desktop-id">com.example.piliplus.desktop</launchable>
+  <name>Piliterra</name>
+  <summary>Watch Bilibili videos and live streams</summary>
+  <summary xml:lang="zh-CN">观看哔哩哔哩视频和直播</summary>
+  <summary xml:lang="zh-TW">觀看嗶哩嗶哩影片與直播</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <description>
+    <p>Piliterra is an unofficial Bilibili client based on PiliPlus. Watch videos with subtitles and scrolling comments, browse your feed, or save videos for offline playback.</p>
+    <p xml:lang="zh-CN">Piliterra 是基于 PiliPlus 的哔哩哔哩第三方客户端。你可以开启字幕和弹幕观看视频，浏览关注动态，或缓存视频以供离线观看。</p>
+    <p xml:lang="zh-TW">Piliterra 是基於 PiliPlus 的嗶哩嗶哩第三方用戶端。你可以開啟字幕與彈幕觀看影片、瀏覽追蹤動態，或儲存影片以供離線觀看。</p>
+  </description>
+  <developer id="io.github.ivyc-zz">
+    <name>Piliterra Contributors</name>
+  </developer>
+  <url type="homepage">https://github.com/IvyC-zz/piliterra</url>
+  <url type="bugtracker">https://github.com/IvyC-zz/piliterra/issues</url>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Video</category>
+    <category>Player</category>
+  </categories>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Desktop and mobile interfaces</caption>
+      <caption xml:lang="zh-CN">桌面端与移动端界面</caption>
+      <caption xml:lang="zh-TW">桌面端與行動端介面</caption>
+      <image type="source">https://raw.githubusercontent.com/IvyC-zz/piliterra/main/assets/screenshots/main_screen.png</image>
+    </screenshot>
+  </screenshots>
+  <provides>
+    <binary>piliplus</binary>
+    <mediatype>x-scheme-handler/bilibili</mediatype>
+  </provides>
+</component>

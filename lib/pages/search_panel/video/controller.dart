@@ -8,7 +8,6 @@ import 'package:PiliPlus/pages/search_panel/controller.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -68,7 +67,7 @@ class SearchVideoController
     videoDurationType = .all;
     videoZoneType = .all;
     DateTime now = DateTime.now();
-    pubBeginDate = DateTime(now.year, now.month, 1, 0, 0, 0);
+    pubBeginDate = DateTime(now.year, now.month);
     pubEndDate = DateTime(now.year, now.month, now.day, 23, 59, 59);
   }
 
@@ -79,10 +78,28 @@ class SearchVideoController
 
   final Rx<ArchiveFilterType> selectedType = ArchiveFilterType.totalrank.obs;
   VideoPubTimeType? pubTimeType = VideoPubTimeType.all;
+  static final _firstDate = DateTime(2009, 6, 26);
   late DateTime pubBeginDate;
   late DateTime pubEndDate;
   bool customPubBeginDate = false;
   bool customPubEndDate = false;
+
+  void selectPubDate(DateTime date, {required bool isBegin}) {
+    pubTimeType = null;
+    if (isBegin) {
+      customPubBeginDate = true;
+      pubBeginDate = DateTime(date.year, date.month, date.day);
+    } else {
+      customPubEndDate = true;
+      pubEndDate = DateTime(date.year, date.month, date.day, 23, 59, 59);
+      if (!customPubBeginDate || pubEndDate.isBefore(pubBeginDate)) {
+        customPubBeginDate = false;
+        pubBeginDate = _firstDate;
+      }
+    }
+    pubBegin = pubBeginDate.millisecondsSinceEpoch ~/ 1000;
+    pubEnd = pubEndDate.millisecondsSinceEpoch ~/ 1000;
+  }
 
   void onShowFilterDialog(BuildContext context) {
     showModalBottomSheet(
@@ -102,47 +119,16 @@ class SearchVideoController
                 isFirst ? pubBeginDate : pubEndDate,
               ),
               textAlign: TextAlign.center,
-              onTap: (text) {
-                showDatePicker(
+              onTap: (_) async {
+                final date = await showDatePicker(
                   context: context,
                   initialDate: isFirst ? pubBeginDate : pubEndDate,
-                  firstDate: isFirst ? DateTime(2009, 6, 26) : pubBeginDate,
+                  firstDate: _firstDate,
                   lastDate: isFirst ? pubEndDate : DateTime.now(),
-                ).then((selectedDate) {
-                  if (selectedDate != null) {
-                    if (isFirst) {
-                      customPubBeginDate = true;
-                      pubBeginDate = selectedDate;
-                    } else {
-                      customPubEndDate = true;
-                      pubEndDate = selectedDate;
-                    }
-                    pubTimeType = null;
-                    SmartDialog.dismiss();
-                    pubBegin =
-                        DateTime(
-                          pubBeginDate.year,
-                          pubBeginDate.month,
-                          pubBeginDate.day,
-                          0,
-                          0,
-                          0,
-                        ).millisecondsSinceEpoch ~/
-                        1000;
-                    pubEnd =
-                        DateTime(
-                          pubEndDate.year,
-                          pubEndDate.month,
-                          pubEndDate.day,
-                          23,
-                          59,
-                          59,
-                        ).millisecondsSinceEpoch ~/
-                        1000;
-                    setState(() {});
-                    onSortSearch(getBack: false);
-                  }
-                });
+                );
+                if (date == null || !context.mounted) return;
+                setState(() => selectPubDate(date, isBegin: isFirst));
+                onSortSearch(getBack: false);
               },
               bgColor: enable
                   ? theme.colorScheme.secondaryContainer
