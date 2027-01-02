@@ -83,6 +83,7 @@ class _GalleryViewerState extends State<GalleryViewer>
     with SingleTickerProviderStateMixin {
   late Size _containerSize;
   late final int _quality;
+  final _showImageViewProgress = Pref.showImageViewProgress;
   late final RxInt _currIndex;
   EdgeInsets? _padding;
 
@@ -450,7 +451,7 @@ class _GalleryViewerState extends State<GalleryViewer>
           doubleTapGestureRecognizer: _doubleTapGestureRecognizer,
           horizontalDragGestureRecognizer: _horizontalDragGestureRecognizer,
           onChangePage: _onChangePage,
-          progressBuilder: loadingBuilder,
+          progressBuilder: _showImageViewProgress ? loadingBuilder : null,
           onDragStart: _onDragStart,
           onDragUpdate: _onDragUpdate,
           onDragEnd: _onDragEnd,

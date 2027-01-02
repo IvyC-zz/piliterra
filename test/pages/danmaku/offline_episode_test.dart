@@ -47,12 +47,12 @@ class _File extends Fake implements File {
   );
 }
 
-FileSource _source(String dir) => FileSource(
-  dir: dir,
-  typeTag: 'test',
-  isMp4: true,
-  hasDashAudio: false,
-);
+class _FileSource extends Fake implements FileSource {
+  _FileSource(this.dir);
+
+  @override
+  final String dir;
+}
 
 void main() {
   for (final lateFirst in [false, true]) {
@@ -66,7 +66,7 @@ void main() {
           path.join('next', PathUtils.danmakuName): next,
         };
         await IOOverrides.runZoned(() async {
-          final player = _Player()..dataSource = _source('first');
+          final player = _Player()..dataSource = _FileSource('first');
           final controller = _Controller(player)..initFileDmIfNeeded();
           if (!lateFirst) {
             first.finish('first');
@@ -74,7 +74,7 @@ void main() {
             expect(controller.received, ['first']);
           }
 
-          player.dataSource = _source('next');
+          player.dataSource = _FileSource('next');
           controller
             ..reset(2)
             ..getCurrentDanmaku(1000)

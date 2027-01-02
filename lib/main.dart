@@ -11,6 +11,7 @@ import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/models/common/audio_normalization.dart';
 import 'package:PiliPlus/models/common/theme/theme_color_type.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
+import 'package:PiliPlus/plugin/pl_player/widgets/desktop_header.dart';
 import 'package:PiliPlus/router/app_pages.dart';
 import 'package:PiliPlus/services/account_service.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
@@ -19,6 +20,7 @@ import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/cache_manager.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/desktop/calc_window_position.dart';
+import 'package:PiliPlus/utils/desktop/window_controller.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/extension/core_palettes_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
@@ -54,6 +56,9 @@ import 'package:window_manager/window_manager.dart';
 WebViewEnvironment? webViewEnvironment;
 
 EdgeInsets? tmpPadding;
+
+// The native title bar setting only takes effect on startup.
+final _showWindowTitleBar = Pref.showWindowTitleBar;
 
 Future<void> _initDownPath() async {
   if (PlatformUtils.isDesktop) {
@@ -207,7 +212,7 @@ void main() async {
   if (PlatformUtils.isDesktop) {
     final window = WindowManager.instance.getCurrent();
     if (window != null) {
-      final showTitleBar = Pref.showWindowTitleBar;
+      final showTitleBar = _showWindowTitleBar;
       // macOS 隐藏标题栏时改用 contentUnderTitleBar，保持窗口可拖动
       final useContentUnderTitleBar = Platform.isMacOS && !showTitleBar;
       window
@@ -358,6 +363,13 @@ class MyApp extends StatelessWidget {
       );
     }
     if (PlatformUtils.isDesktop) {
+      if (!Platform.isMacOS && !_showWindowTitleBar) {
+        child = DesktopHeader(
+          headerHeight: kToolbarHeight,
+          onPanStart: () => WindowController.instance.window?.startDragging(),
+          child: child,
+        );
+      }
       return BackDetector(
         onBack: _onBack,
         child: child,

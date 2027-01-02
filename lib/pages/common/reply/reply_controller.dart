@@ -6,6 +6,7 @@ import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/reply.dart';
 import 'package:PiliPlus/models/common/reply/reply_sort_type.dart';
 import 'package:PiliPlus/models_new/dynamic/dyn_mention/item.dart';
+import 'package:PiliPlus/pages/common/common_controller.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/pages/common/publish/publish_route.dart';
 import 'package:PiliPlus/pages/video/reply_new/view.dart';
@@ -96,7 +97,8 @@ mixin ReplyLocateMixin<T>
   }
 }
 
-abstract class ReplyController<R> extends CommonListController<R, ReplyInfo> {
+abstract class ReplyController<R> extends CommonListController<R, ReplyInfo>
+    with CommonReloadMixin {
   ReplyController({int count = -1}) : count = RxInt(count);
 
   int get oid;

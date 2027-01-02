@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 
@@ -24,6 +25,8 @@ void main() {
     tempDir = await Directory.systemTemp.createTemp('piliplus-account-test-');
     Hive.init(tempDir.path);
     GStorage.regAdapter();
+    GStorage.setting = await Hive.openBox('setting');
+    await GStorage.setting.put(SettingBoxKey.buvid, 'test-buvid');
     Accounts.account = await Hive.openBox<LoginAccount>('account');
   });
 
@@ -44,9 +47,12 @@ void main() {
       final account = LoginAccount.fromJson({...json, 'expires_in': expires});
       await account.refreshTokenIfNeeded();
       await account.onChange();
-      await Accounts.account.close();
-      Accounts.account = await Hive.openBox<LoginAccount>('account');
-      expect(Accounts.account.get('123')!.toJson(), {
+      await Accounts.account.flush();
+      final snapshot = await Hive.openBox<LoginAccount>(
+        'snapshot',
+        bytes: await File(Accounts.account.path!).readAsBytes(),
+      );
+      expect(snapshot.get('123')!.toJson(), {
         ...json,
         'expires_in': expires,
       });

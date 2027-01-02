@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:PiliPlus/common/widgets/scroll_physics.dart' show ReloadMixin;
 import 'package:PiliPlus/http/dynamics.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/reply.dart';
@@ -14,7 +13,6 @@ import 'package:get/get.dart';
 
 class DynamicDetailController extends CommonDynController
     with
-        ReloadMixin,
         GetSingleTickerProviderStateMixin,
         ReplyLocateMixin,
         MainReplyLocateMixin,
@@ -87,11 +85,5 @@ class DynamicDetailController extends CommonDynController
         }
       });
     }
-  }
-
-  @override
-  Future<void> onReload() {
-    reload = true;
-    return super.onReload();
   }
 }

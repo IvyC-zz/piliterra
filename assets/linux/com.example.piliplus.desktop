@@ -1,8 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=PiliPlus
-Comment=A third-party Bilibili Client developed in Flutter
-Comment[zh_CN]=使用 Flutter 开发的 BiliBili 第三方客户端
+Name=Piliterra
+Comment=Watch Bilibili videos and live streams
+Comment[zh_CN]=观看哔哩哔哩视频和直播
+Comment[zh_TW]=觀看嗶哩嗶哩影片與直播
 Exec=piliplus %u
 Icon=piliplus
 Terminal=false

@@ -68,6 +68,8 @@ class HistoryItemModel with MultiSelectData {
     }
   }
 
+  bool _isProgressStale = false;
+
   /// The history API uses seconds as the progress unit
   /// while the player expects milliseconds.
   ///
@@ -75,6 +77,8 @@ class HistoryItemModel with MultiSelectData {
   /// When reopened, playback should start from the beginning to avoid resuming from
   /// the last playback position associated with the video streaming account.
   int? get playbackProgress {
+    if (_isProgressStale) return null;
+    _isProgressStale = true;
     final progress = this.progress;
     if (progress == null) return null;
     return progress == -1 ? 0 : progress * Duration.millisecondsPerSecond;
