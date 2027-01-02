@@ -1556,7 +1556,12 @@ class HeaderControlState extends State<HeaderControl>
   Widget _titleBuilder() {
     final videoDetail = introController.videoDetail.value;
     final String title;
-    if (isFileSource || videoDetail.videos == 1) {
+    if (isFileSource) {
+      final entry = videoDetailCtr.entry;
+      title = entry.ep == null && entry.title.trim().isNotEmpty
+          ? entry.title
+          : videoDetail.title!;
+    } else if (videoDetail.videos == 1) {
       title = videoDetail.title!;
     } else {
       title =
